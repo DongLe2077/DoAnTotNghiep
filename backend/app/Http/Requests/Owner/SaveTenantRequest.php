@@ -17,6 +17,7 @@ class SaveTenantRequest extends OwnerRequest
             'full_name' => ['bail', 'required', 'string', 'max:150'],
             'phone_number' => ['bail', 'required', 'string', 'max:20'],
             'identity_number' => ['bail', 'sometimes', 'nullable', 'string', 'max:30', $unique],
+            'hometown' => ['bail', 'sometimes', 'nullable', 'string', 'max:150'],
         ];
         if (! $this->isMethod('POST')) {
             array_unshift($rules['full_name'], 'sometimes');

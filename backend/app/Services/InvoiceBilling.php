@@ -10,6 +10,7 @@ use App\Models\Occupancy;
 use App\Models\OccupancyService;
 use App\Models\RentalGroup;
 use App\Models\Room;
+use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
 use Brick\Math\BigDecimal;
@@ -18,6 +19,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class InvoiceBilling
 {
@@ -51,10 +53,15 @@ class InvoiceBilling
     public function issueOneTime(Occupancy $occupancy, array $data, int $actorId): array
     {
         $key = hash('sha256', $data['idempotency_key']);
-        $fingerprint = hash('sha256', json_encode([
-            $occupancy->id, $actorId, $data['billing_month'], trim($data['description']),
+        $serviceId = isset($data['service_id']) ? (int) $data['service_id'] : null;
+        $fingerprintData = [
+            $occupancy->id, $actorId, $data['billing_month'], $serviceId === null ? trim($data['description']) : null,
             (string) BigDecimal::of((string) $data['amount'])->toScale(2), $data['due_date'] ?? null,
-        ], JSON_THROW_ON_ERROR));
+        ];
+        if ($serviceId !== null) {
+            $fingerprintData[] = $serviceId;
+        }
+        $fingerprint = hash('sha256', json_encode($fingerprintData, JSON_THROW_ON_ERROR));
         try {
             return DB::transaction(function () use ($occupancy, $data, $actorId, $key, $fingerprint) {
                 $locked = $this->lockContext($occupancy);
@@ -104,12 +111,13 @@ class InvoiceBilling
             ])));
         }
         if ($preview['recipient_user_id'] !== null) {
-            InvoiceAccessGrant::create([
+            $grant = InvoiceAccessGrant::create([
                 'invoice_id' => $invoice->id, 'occupancy_id' => $occupancy->id,
                 'user_id' => $preview['recipient_user_id'],
                 'representative_assignment_id' => $preview['representative_assignment_id'],
                 'granted_by' => $actorId, 'grant_reason' => 'Cấp cho người đại diện khi phát hành hóa đơn.',
             ]);
+            app(AppNotifications::class)->invoiceAvailable($invoice, $grant);
         }
 
         return $invoice;
@@ -229,6 +237,14 @@ class InvoiceBilling
 
     private function calculateOneTime(Occupancy $occupancy, array $data): array
     {
+        $service = null;
+        if (isset($data['service_id'])) {
+            $service = Service::query()->where('is_active', true)->where('billing_method', 'per_room')
+                ->lockForUpdate()->find($data['service_id']);
+            if ($service === null) {
+                throw ValidationException::withMessages(['service_id' => 'Hãy chọn dịch vụ đang hoạt động và tính phí theo phòng.']);
+            }
+        }
         $month = $data['billing_month'];
         $monthStart = CarbonImmutable::createFromFormat('!Y-m-d', $month.'-01', config('app.timezone'));
         $monthEnd = $monthStart->addMonth();
@@ -240,7 +256,7 @@ class InvoiceBilling
         $warnings = [];
         $recipient = $this->representative($occupancy, $now, $blockers, $warnings);
         $items = [$this->line([
-            'item_type' => 'one_time', 'description' => trim($data['description']), 'unit' => 'khoản',
+            'item_type' => 'one_time', 'description' => $service?->name ?? trim($data['description']), 'unit' => 'khoản',
             'quantity' => '1.000', 'unit_price' => (string) $data['amount'],
             'occupancy_service_id' => null, 'meter_reading_id' => null,
             'charge_period_start' => null, 'charge_period_end' => null,
@@ -250,7 +266,7 @@ class InvoiceBilling
             'occupancy_id' => $occupancy->id, 'billing_month' => $month, 'invoice_kind' => Invoice::KIND_ONE_TIME,
             'period_start' => $start->format('Y-m-d H:i:s'), 'period_end' => $end->format('Y-m-d H:i:s'),
             'existing_invoice_id' => null,
-        ] + $recipient, $items, $blockers, $warnings);
+        ] + $recipient + ($service ? ['service_id' => $service->id] : []), $items, $blockers, $warnings);
     }
 
     private function representative(Occupancy $occupancy, CarbonImmutable $now, array &$blockers, array &$warnings): array

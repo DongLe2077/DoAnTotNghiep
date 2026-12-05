@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -170,7 +171,7 @@ synchronizePending(); void load(1)
 
 <template>
   <section class="management-page bulk-meters">
-    <RouterLink class="back-link" to="/owner/meters">← Điện nước từng phòng</RouterLink>
+    <PageReturnLink to="/owner/meters">Điện nước từng phòng</PageReturnLink>
     <header class="management-header"><div><span class="eyebrow">Ghi chỉ số cuối kỳ</span><h1>Nhập chỉ số nhiều phòng</h1><p>Mỗi dòng là một dịch vụ trong một khoảng áp dụng giá. Chỉ lưu sau khi bạn xem lại.</p></div></header>
     <UiNotice v-if="notice" :tone="notice.startsWith('Đã xử lý') ? 'success' : 'warning'">{{ notice }}</UiNotice>
     <div v-if="sending" class="bulk-progress" role="status" aria-atomic="true"><label for="bulk-progress">Tiến độ lượt gửi: {{ progressCompleted }} / {{ progressTotal }} dòng đã thử xử lý</label><progress id="bulk-progress" :value="progressCompleted" :max="progressTotal" /><p class="help-text">Xem kết quả riêng từng dòng; những dòng chưa rõ kết quả được giữ để đối chiếu.</p></div>

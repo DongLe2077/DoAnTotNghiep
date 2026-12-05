@@ -2,7 +2,7 @@ import type { User } from './auth'
 import type { ServicePeriod } from './owner'
 import type { MaintenanceRequest } from './maintenance'
 import type { PaymentStatus } from './billing'
-export interface MyProfile { id: number; full_name: string; phone_number: string; identity_number: string | null; account: User }
+export interface MyProfile { id: number; full_name: string; phone_number: string; identity_number: string | null; hometown: string | null; account: User }
 export interface MyStay {
   id: number; occupancy_id: number; moved_in_at: string; moved_out_at: string | null; is_active: boolean
   is_current_representative: boolean; can_submit_maintenance: boolean

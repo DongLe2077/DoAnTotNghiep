@@ -12,6 +12,7 @@ import { toApiError } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 import type { Dashboard, OutstandingInvoice } from '@/types/reporting'
 import type { OwnerRoomRequest } from '@/types/marketplace'
+import type { OwnerJoinRequestPage } from '@/types/property-onboarding'
 import type { MaintenanceRequest } from '@/types/maintenance'
 import type { PageResult } from '@/types/owner'
 import './owner-preview.css'
@@ -27,10 +28,13 @@ const finance = computed(() => route.name === 'owner-finance-preview')
 const property = computed(() => auth.user?.properties?.find(p => p.id === auth.user?.property_id)?.name ?? 'Khu trọ của bạn')
 const currentMonth = localEventTime().slice(0, 7)
 const month = ref(currentMonth)
+let reportedMonth = currentMonth
 const report = ref<Dashboard>()
 const upcoming = ref<OutstandingInvoice[]>([])
 const overdue = ref<OutstandingInvoice[]>([])
 const visits = ref<OwnerRoomRequest[]>([])
+const rentalRequests = ref<PageResult<OwnerRoomRequest>>()
+const joinRequests = ref<OwnerJoinRequestPage>()
 const repairs = ref<MaintenanceRequest[]>([])
 const loading = ref(true), errors = ref<string[]>([])
 const item = ref<WorkItem>(), actionError = ref(''), notice = ref(''), busy = ref(false)
@@ -54,10 +58,14 @@ async function nearest(status: 'upcoming' | 'overdue', token: number) {
 }
 
 async function load(background = false) {
-  if (!month.value) month.value = currentMonth
+  if (!background) {
+    month.value ||= currentMonth
+    reportedMonth = month.value
+    loading.value = true
+    errors.value = []
+  }
   const token = ++sequence
   const showFinance = finance.value
-  loading.value = true
   const tasks: Promise<void>[] = []
   const failed: string[] = []
   let accessLost = false
@@ -68,20 +76,21 @@ async function load(background = false) {
       if ([401, 403, 409].includes(toApiError(error).status)) accessLost = true
     }))
   }
-  add(get<{data: Dashboard}>('/dashboard', { month: showFinance ? month.value : currentMonth }), value => { report.value = value.data }, 'Báo cáo')
+  add(get<{data: Dashboard}>('/dashboard', { month: showFinance ? reportedMonth : currentMonth }), value => { report.value = value.data }, 'Báo cáo')
   add(nearest('upcoming', token), value => { upcoming.value = value }, 'Khoản sắp đến hạn')
   if (!showFinance) {
     add(nearest('overdue', token), value => { overdue.value = value }, 'Khoản quá hạn')
     if (auth.user?.property_id) {
       add(get<PageResult<OwnerRoomRequest>>('/marketplace/requests', {kind:'viewing',status:'pending'}), value => { visits.value = value.data }, 'Lịch xem')
+      add(get<PageResult<OwnerRoomRequest>>('/marketplace/requests', { kind: 'rent', status: 'new' }), value => { rentalRequests.value = value }, 'Yêu cầu thuê mới')
+      add(get<OwnerJoinRequestPage>('/join-requests', { status: 'pending' }), value => { joinRequests.value = value }, 'Tài khoản chờ duyệt')
     }
     add(get<PageResult<MaintenanceRequest>>('/maintenance-requests', {status:'submitted',per_page:3}), value => { repairs.value = value.data }, 'Báo hỏng')
   }
-  if (!background) errors.value = []
   await Promise.all(tasks)
   if (token === sequence) {
     if (accessLost) clearData()
-    errors.value = [...new Set(failed)]
+    errors.value = [...new Set(!background || accessLost ? failed : errors.value.filter(label => failed.includes(label)))]
     loading.value = false
   }
 }
@@ -89,10 +98,12 @@ async function load(background = false) {
 function clearData() {
   report.value = undefined
   upcoming.value = []; overdue.value = []; visits.value = []; repairs.value = []
+  rentalRequests.value = undefined
+  joinRequests.value = undefined
   item.value = undefined
 }
 
-watch(() => [route.name, auth.user?.id, auth.user?.property_id], () => {
+watch([() => route.name, () => auth.user?.id, () => auth.user?.property_id], () => {
   clearData()
   notice.value = ''
   void load()
@@ -147,7 +158,7 @@ async function confirmVisit() {
         <header class="rb7-intro"><div>
           <p class="rb7-property"><RouterLink v-if="auth.user?.properties" class="record-link" to="/properties">{{ property }}</RouterLink><template v-else>{{ property }}</template></p>
           <h1>{{ finance ? 'Tài chính' : 'Việc cần làm' }}</h1>
-          <p>{{ finance ? 'Theo dõi tiền đã thu, tiền đã chi và số còn phải thu.' : 'Lịch hẹn, khoản cần thu và báo hỏng cần xử lý.' }}</p>
+          <p>{{ finance ? 'Theo dõi tiền đã thu, tiền đã chi và số còn phải thu.' : 'Yêu cầu của người thuê, lịch hẹn, khoản cần thu và báo hỏng.' }}</p>
         </div>
         <label v-if="finance" class="rb7-filter">Tháng báo cáo<input v-model="month" type="month" @change="load()" /></label>
         <p v-else>{{ formatDate(localEventTime().slice(0,10)) }}</p></header>
@@ -181,7 +192,35 @@ async function confirmVisit() {
               <span class="rb7-pill" :class="'is-'+row.kind">{{ row.status }}</span>
               <span class="rb7-arrow" aria-hidden="true">›</span>
             </button>
-            <p v-if="!loading && !work.length && !errors.length" class="rb7-empty">Chưa có việc cần xử lý.</p>
+            <p v-if="!loading && !work.length && !errors.length" class="rb7-empty">Chưa có lịch xem, khoản cần thu hoặc báo hỏng cần xử lý.</p>
+            <template v-if="auth.user?.property_id">
+              <section class="rb7-request-group" aria-labelledby="rb7-rent-requests">
+                <header>
+                  <h3 id="rb7-rent-requests">Yêu cầu thuê mới<span v-if="rentalRequests"> ({{ rentalRequests.meta.total }})</span></h3>
+                  <RouterLink class="record-link" :to="{ path: '/owner/marketplace/requests', query: { kind: 'rent', status: 'new' } }">Xem danh sách</RouterLink>
+                </header>
+                <RouterLink v-for="row in rentalRequests?.data.slice(0, 3)" :key="row.id" class="rb7-task rb7-request-link"
+                  :to="{ path: '/owner/marketplace/requests', query: { kind: 'rent', request_id: row.id } }">
+                  <span class="rb7-task-icon is-visit" aria-hidden="true">⌂</span>
+                  <span><b>{{ row.title }}</b><small>{{ row.contact_name }}<template v-if="row.room_number"> · Phòng {{ row.room_number }}</template> · {{ row.people }} người · Gửi lúc {{ formatDateTime(row.created_at) }}</small></span>
+                  <span class="rb7-arrow" aria-hidden="true">›</span>
+                </RouterLink>
+                <p v-if="rentalRequests?.meta.total === 0" class="rb7-empty">Chưa có yêu cầu thuê mới.</p>
+              </section>
+              <section class="rb7-request-group" aria-labelledby="rb7-join-requests">
+                <header>
+                  <h3 id="rb7-join-requests">Tài khoản chờ duyệt<span v-if="joinRequests"> ({{ joinRequests.pending_count }})</span></h3>
+                  <RouterLink class="record-link" to="/owner/members">Xem danh sách</RouterLink>
+                </header>
+                <RouterLink v-for="row in joinRequests?.data.slice(0, 3)" :key="row.id" class="rb7-task rb7-request-link"
+                  :to="{ path: '/owner/members', query: { request_id: row.id } }">
+                  <span class="rb7-task-icon is-visit" aria-hidden="true">♙</span>
+                  <span><b>{{ row.full_name || row.username }}</b><small>{{ row.contact_phone || row.username }} · {{ formatDateTime(row.created_at) }}</small></span>
+                  <span class="rb7-arrow" aria-hidden="true">›</span>
+                </RouterLink>
+                <p v-if="joinRequests?.pending_count === 0" class="rb7-empty">Chưa có tài khoản chờ duyệt.</p>
+              </section>
+            </template>
           </section>
           <aside v-if="report" class="rb7-rooms" aria-labelledby="rb7-rooms">
             <h2 id="rb7-rooms">Tình trạng phòng</h2>
@@ -203,3 +242,17 @@ async function confirmVisit() {
     </UiDialog>
   </section>
 </template>
+
+<style scoped>
+.rb7-request-group { border-top: 1px solid var(--rb7-line); }
+.rb7-request-group > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; padding: 16px 24px; }
+.rb7-request-group h3 { margin: 0; font-size: 16px; }
+.rb7-request-group .rb7-request-link { grid-template-columns: 40px minmax(0, 1fr) 12px; color: inherit; text-decoration: none; }
+.rb7-request-group .rb7-empty { margin: 0; padding: 0 24px 16px; }
+@media (max-width: 800px) {
+  .rb7-request-group > header { padding-inline: 16px; }
+  .rb7-request-group .rb7-empty { padding-inline: 16px; }
+  .rb7-request-group .rb7-request-link { grid-template-columns: 35px minmax(0, 1fr) 12px; }
+  .rb7-request-group :is(.rb7-task-icon, .rb7-arrow) { grid-row: 1; }
+}
+</style>

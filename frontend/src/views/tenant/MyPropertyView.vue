@@ -22,40 +22,58 @@ const error = ref('')
 const photo = ref('')
 let request: AbortController | undefined
 
-async function load() {
+function replacePhoto(next = '') {
+  if (photo.value) URL.revokeObjectURL(photo.value)
+  photo.value = next
+}
+
+async function load(background = false) {
   request?.abort()
   const current = new AbortController()
   request = current
-  loading.value = true
-  error.value = ''
-  workspace.value = null
-  if (photo.value) URL.revokeObjectURL(photo.value)
-  photo.value = ''
+  if (!background) {
+    loading.value = true
+    error.value = ''
+    workspace.value = null
+    replacePhoto()
+  }
   try {
     const response = await api.get<{ data: Workspace }>('/tenant/workspace', { signal: current.signal })
     if (current.signal.aborted) return
     workspace.value = response.data.data
-    if (workspace.value.has_photo) {
-      const image = await api.get<Blob>('/properties/photo', { signal: current.signal, responseType: 'blob' })
-      if (!current.signal.aborted) photo.value = URL.createObjectURL(image.data)
-    }
+    error.value = ''
   } catch (e) {
-    if (!current.signal.aborted && !workspace.value) error.value = toApiError(e).message
+    if (current.signal.aborted) return
+    const failure = toApiError(e)
+    if (!background || [401, 403, 404, 409].includes(failure.status)) {
+      workspace.value = null
+      replacePhoto()
+      error.value = failure.message
+    }
+    return
   } finally {
     if (!current.signal.aborted) loading.value = false
   }
+
+  if (!workspace.value?.has_photo) { replacePhoto(); return }
+  try {
+    const image = await api.get<Blob>('/properties/photo', { signal: current.signal, responseType: 'blob' })
+    if (!current.signal.aborted) replacePhoto(URL.createObjectURL(image.data))
+  } catch (e) {
+    if (!current.signal.aborted && [401, 403, 404, 409].includes(toApiError(e).status)) replacePhoto()
+  }
 }
 
-onMounted(load)
-onBeforeUnmount(() => { request?.abort(); if (photo.value) URL.revokeObjectURL(photo.value) })
-useLiveRefresh('property', () => !loading.value ? load() : false)
+onMounted(() => load())
+onBeforeUnmount(() => { request?.abort(); replacePhoto() })
+useLiveRefresh('property', () => !loading.value ? load(true) : false)
 </script>
 
 <template>
   <section class="management-page tenant-page">
     <header class="management-header">
       <div><h1>Khu trọ của tôi</h1><p>Thông tin khu trọ, liên hệ và tình trạng thuê của bạn.</p></div>
-      <UiButton variant="secondary" :loading="loading" @click="load">Làm mới</UiButton>
+      <UiButton variant="secondary" :loading="loading" @click="load()">Làm mới</UiButton>
     </header>
     <UiPageState v-if="loading && !workspace" kind="loading" />
     <UiPageState v-else-if="error" kind="error" :description="error"><RouterLink class="record-link" to="/properties">Chọn khu trọ</RouterLink></UiPageState>

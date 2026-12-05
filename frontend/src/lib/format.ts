@@ -10,6 +10,21 @@ export function formatMoney(value: string): string {
   return `${negative && (BigInt(whole) !== 0n || decimal) ? '-' : ''}${moneyWholeFormatter.format(BigInt(whole))}${decimal ? `,${decimal}` : ''}\u00a0₫`
 }
 
+export function formatMoneyUnits(value: string): string {
+  const match = /^(-?)(\d{1,16})(?:\.0{1,2})?$/.exec(value)
+  if (!match) return ''
+  const whole = BigInt(match[2])
+  if (whole < 1000n) return ''
+
+  const units = ['', ' nghìn', ' triệu', ' tỷ', ' nghìn tỷ', ' triệu tỷ']
+  const parts: string[] = []
+  for (let remaining = whole, index = 0; remaining > 0n; remaining /= 1000n, index++) {
+    const group = remaining % 1000n
+    if (group > 0n) parts.unshift(`${group}${units[index]}`)
+  }
+  return `${match[1] ? 'Âm ' : ''}${parts.join(' ')} đồng`
+}
+
 export function formatDate(value: string | null): string {
   if (!value) return '—'
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {

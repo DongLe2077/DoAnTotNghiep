@@ -139,6 +139,16 @@ class AppNotifications
         }
     }
 
+    public function invoiceAvailable(Invoice $invoice, InvoiceAccessGrant $grant): void
+    {
+        $oneTime = $invoice->invoice_kind === Invoice::KIND_ONE_TIME;
+        $subject = $oneTime ? 'Khoản thu riêng' : 'Hóa đơn';
+        $this->add($grant->user_id, 'invoice_updated', 'invoice:'.$invoice->id.':available:'.$grant->user_id,
+            ['title' => $oneTime ? 'Bạn có khoản thu mới' : 'Bạn có hóa đơn mới',
+                'body' => $subject.' '.$invoice->invoice_number.' kỳ '.$invoice->billing_month->format('m/Y').' đã sẵn sàng để xem.'],
+            invoiceId: $invoice->id);
+    }
+
     public function maintenanceUpdated(MaintenanceRequest $report): void
     {
         $this->add($report->submitted_by, 'maintenance_updated', 'maintenance:'.$report->id.':revision:'.$report->revision,

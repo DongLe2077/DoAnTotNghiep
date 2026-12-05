@@ -5,6 +5,7 @@ import { api, ApiError } from '@/lib/api'
 import { marketRedirect, safeRedirect } from '@/router/navigation'
 import { useAuthStore } from '@/stores/auth'
 import PwaInstallButton from '@/components/pwa/PwaInstallButton.vue'
+import PageBackButton from '@/components/ui/PageBackButton.vue'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -89,6 +90,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="login-page rb7-theme">
     <header class="login-header">
+      <PageBackButton fallback="/find-rooms" />
       <a class="brand" href="/login" aria-label="RentBase — Đăng nhập">
         <img class="brand-mark" src="/icons/rentbase-mark.svg" alt="" width="44" height="44" />
         <span>RentBase</span>
@@ -176,13 +178,14 @@ onBeforeUnmount(() => {
   min-height: 80px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
+  margin-inline-end: auto;
   gap: 10px;
   color: var(--color-text);
   text-decoration: none;

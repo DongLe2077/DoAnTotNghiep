@@ -5,8 +5,9 @@ namespace App\Services\Marketplace;
 use App\Models\Occupancy;
 use App\Models\RentalGroup;
 use App\Models\ScheduledDeletion;
-use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Tenancy\IntakeProfiles;
+use App\Services\Tenancy\PropertyAccess;
 use App\Services\Tenancy\PropertyContext;
 use App\Services\Tenancy\PropertyWorkspaces;
 use App\Services\TenancyLifecycle;
@@ -16,11 +17,14 @@ use stdClass;
 
 class RoomRequests
 {
+    private const RENTAL_INTAKE_STATUSES = ['new', 'discussing', 'accepted'];
+
     public function __construct(
         private readonly RoomListings $listings,
         private readonly PropertyContext $context,
         private readonly PropertyWorkspaces $workspaces,
         private readonly TenancyLifecycle $tenancy,
+        private readonly IntakeProfiles $profiles,
     ) {}
 
     public function create(User $user, int $listingId, array $data): array
@@ -60,17 +64,29 @@ class RoomRequests
         $query = $this->query()
             ->leftJoin('tenants as profile', fn ($join) => $join->on('profile.id', '=', 'm.tenant_id')
                 ->on('profile.property_id', '=', 'q.property_id'))
-            ->addSelect('profile.full_name as tenant_name')
-            ->where('q.property_id', $propertyId);
+            ->leftJoin('rooms as room', fn ($join) => $join->on('room.id', '=', 'l.room_id')->on('room.property_id', '=', 'q.property_id'))
+            ->addSelect(['room.room_number', 'profile.full_name as tenant_name', 'profile.phone_number as tenant_phone'])
+            ->where('q.property_id', $propertyId)
+            ->when(isset($filters['request_id']), fn ($query) => $query->where('q.id', $filters['request_id']));
         foreach (['kind', 'status'] as $field) {
             if (isset($filters[$field])) {
                 $query->where('q.'.$field, $filters[$field]);
             }
         }
 
-        return RoomListings::page($query->latest('q.id')->paginate(12), fn ($row) => $this->data($row) + [
+        $rows = $query->latest('q.id')->paginate(12);
+        $needsProfile = fn ($row) => $row->kind === 'rent'
+            && in_array($row->status, self::RENTAL_INTAKE_STATUSES, true) && $row->tenant_id === null;
+        $directory = $rows->getCollection()->contains($needsProfile)
+            ? $this->profiles->directory($propertyId) : [];
+
+        return RoomListings::page($rows, fn ($row) => $this->data($row) + [
             'tenant_id' => $row->tenant_id === null ? null : (int) $row->tenant_id,
             'tenant_name' => $row->tenant_name,
+            'room_number' => $row->room_number,
+            'tenant_phone' => $row->tenant_phone,
+            'profile_candidates' => $needsProfile($row)
+                ? $this->profiles->candidates($directory, (int) $row->user_id, $row->contact_name, $row->contact_phone) : [],
             'is_member' => $row->membership_status === 'approved' && $row->membership_revoked_at === null,
         ]);
     }
@@ -129,30 +145,32 @@ class RoomRequests
     public function moveIn(User $owner, int $propertyId, int $id, array $data): array
     {
         return $this->transaction($propertyId, function () use ($owner, $propertyId, $id, $data) {
+            app(PropertyAccess::class)->owner($owner, $propertyId);
             $row = $this->lockRequest($propertyId, $id);
             if ($row->status === 'moved_in') {
                 return $this->data($this->query()->where('q.id', $id)->first());
             }
-            abort_unless($row->kind === 'rent' && $row->status === 'accepted', 409, 'Hãy chấp thuận yêu cầu thuê trước.');
+            $canMoveIn = $row->status === 'accepted'
+                || (($data['confirm_rental'] ?? false) && in_array($row->status, self::RENTAL_INTAKE_STATUSES, true));
+            abort_unless($row->kind === 'rent' && $canMoveIn, 409, 'Yêu cầu thuê không còn ở trạng thái có thể xác nhận nhận phòng.');
             $listing = $this->lockListing($propertyId, (int) $row->listing_id);
             [$room, $openStay] = $this->listings->availableUnderLock($listing, (int) $row->people);
 
-            $user = User::query()->where('is_active', true)->find($row->user_id);
+            $user = User::query()->where('is_active', true)->lockForUpdate()->find($row->user_id);
             abort_unless($user && $user->id !== $owner->id, 409, 'Tài khoản người thuê không còn hoạt động.');
             $member = DB::table('property_memberships')->where('property_id', $propertyId)->where('user_id', $user->id)->lockForUpdate()->first();
             $approve = ! $member || $member->status !== 'approved' || $member->revoked_at !== null;
-            abort_if($approve && empty($data['approve_membership']), 422, 'Cần xác nhận duyệt người thuê vào khu trong lần nhận phòng này.');
+            abort_if($approve && array_key_exists('approve_membership', $data) && ! $data['approve_membership'],
+                422, 'Cần xác nhận duyệt người thuê vào khu trong lần nhận phòng này.');
 
-            $linked = $member?->tenant_id;
-            $chosen = $data['tenant_id'] ?? $linked;
-            abort_if($linked !== null && (int) $chosen !== (int) $linked, 409, 'Tài khoản đã liên kết với hồ sơ khác.');
-            $tenant = $chosen ? Tenant::query()->lockForUpdate()->findOrFail($chosen) : Tenant::create([
-                'full_name' => $row->contact_name, 'phone_number' => $row->contact_phone,
-            ]);
+            $tenant = $this->profiles->resolve(
+                $propertyId, $user->id, isset($member->tenant_id) ? (int) $member->tenant_id : null,
+                $row->contact_name, $row->contact_phone, $data,
+            );
             $companions = array_map('intval', $data['companion_ids'] ?? []);
             abort_if(count($companions) + 1 !== (int) $row->people || in_array($tenant->id, $companions, true),
                 422, 'Chọn đúng số hồ sơ người đi cùng, không lặp hồ sơ người gửi yêu cầu.');
-            foreach ([$tenant->id, ...$companions] as $tenantId) {
+            foreach ($companions as $tenantId) {
                 abort_if(ScheduledDeletion::query()->whereJsonContains('records->tenants', $tenantId)->exists(),
                     409, 'Có hồ sơ người thuê đang chờ xóa.');
             }
@@ -184,6 +202,7 @@ class RoomRequests
             $this->update($row, $owner->id, 'moved_in', [
                 'occupancy_id' => $occupancy->id, 'handled_by' => $owner->id,
                 'moved_in_at' => $data['started_at'], 'membership_approved_at_move_in' => $approve,
+                'owner_note' => $data['owner_note'] ?? $row->owner_note,
             ]);
 
             return $this->data($this->query()->where('q.id', $id)->first());

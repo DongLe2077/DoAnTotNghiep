@@ -27,6 +27,22 @@ export interface OwnerJoinRequest extends JoinRequest {
   username: string
   contact_phone: string | null
   tenant_id: number | null
+  tenant_name?: string | null
+  tenant_phone?: string | null
+  profile_candidates?: TenantProfileCandidate[]
+}
+
+export interface TenantProfileCandidate {
+  id: number
+  full_name: string
+  phone_number: string | null
+  linked_to_other_account: boolean
+}
+
+export interface TenantProfileDecision {
+  tenant_id?: number
+  create_separate_profile?: boolean
+  use_request_phone?: boolean
 }
 
 export interface MembershipAccount {
@@ -40,6 +56,10 @@ export interface MembershipAccount {
 export interface Paged<T> {
   data: T[]
   meta: { current_page: number; last_page: number; total: number }
+}
+
+export interface OwnerJoinRequestPage extends Paged<OwnerJoinRequest> {
+  pending_count: number
 }
 
 export const joinLabels: Record<JoinStatus, string> = {

@@ -127,6 +127,7 @@ class RoomMarketplaceController extends Controller
         $propertyId = $this->property();
         $filters = $request->validate([
             'kind' => ['sometimes', 'in:viewing,rent'],
+            'request_id' => ['sometimes', 'integer', 'min:1'],
             'status' => ['sometimes', 'in:pending,confirmed,proposed,viewed,cancelled,no_show,new,discussing,accepted,rejected,withdrawn,moved_in'],
             'page' => ['sometimes', 'integer', 'between:1,10000'],
         ]);
@@ -151,12 +152,17 @@ class RoomMarketplaceController extends Controller
     {
         $propertyId = $this->property();
         $data = $request->validate([
-            'started_at' => ['required', 'date_format:Y-m-d H:i:s', 'before_or_equal:now'],
-            'approve_membership' => ['required', 'boolean'],
-            'tenant_id' => ['nullable', 'integer', 'exists:tenants,id'],
+            'started_at' => [$request->boolean('confirm_rental') ? 'nullable' : 'required', 'date_format:Y-m-d H:i:s', 'before_or_equal:now'],
+            'confirm_rental' => ['sometimes', 'boolean'],
+            'owner_note' => ['nullable', 'string', 'max:500'],
+            'approve_membership' => ['sometimes', 'boolean'],
+            'tenant_id' => ['nullable', 'integer', 'min:1'],
+            'create_separate_profile' => ['sometimes', 'boolean'],
+            'use_request_phone' => ['sometimes', 'boolean'],
             'companion_ids' => ['sometimes', 'array', 'max:49'],
             'companion_ids.*' => ['required', 'integer', 'distinct', 'exists:tenants,id'],
         ]);
+        $data['started_at'] ??= now()->toDateTimeString();
 
         return response()->json(['data' => $this->requests->moveIn($request->user('web'), $propertyId, $id, $data)]);
     }

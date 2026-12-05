@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatMoney } from './format'
+import { formatDate, formatMoney, formatMoneyUnits } from './format'
 
 describe('Vietnamese display formatting', () => {
   it('shows decimal strings as VND without calculating business totals', () => {
@@ -13,6 +13,18 @@ describe('Vietnamese display formatting', () => {
     expect(formatMoney('9007199254740993.99').replace(/\s/g, '')).toBe('9.007.199.254.740.993,99₫')
     expect(formatMoney('-0.50').replace(/\s/g, '')).toBe('-0,5₫')
     expect(formatMoney('-1500000.01').replace(/\s/g, '')).toBe('-1.500.000,01₫')
+  })
+  it.each([
+    ['15000', '15 nghìn đồng'],
+    ['000150000.00', '150 nghìn đồng'],
+    ['1500000', '1 triệu 500 nghìn đồng'],
+    ['-1025030.0', 'Âm 1 triệu 25 nghìn 30 đồng'],
+    ['1000000000000000', '1 triệu tỷ đồng'],
+    ['900', ''],
+    ['15000.01', ''],
+    ['1e5', ''],
+  ])('shows the exact units of %s when useful', (value, units) => {
+    expect(formatMoneyUnits(value)).toBe(units)
   })
   it('preserves date-only values and converts zoned timestamps to Vietnam time', () => {
     expect(formatDate('2026-10-22')).toBe('22/10/2026')

@@ -65,6 +65,7 @@ trait CreatesCatalogSchema
             $table->string('identity_number', 30)->nullable()->unique();
             $table->timestamps();
         });
+        (require database_path('migrations/2026_11_27_000001_add_hometown_to_tenants.php'))->up();
         Schema::create('tenant_stays', function (Blueprint $table) {
             $table->id();
             $table->foreignId('occupancy_id')->constrained('occupancies')->restrictOnDelete();

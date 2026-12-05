@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
 import PwaInstallButton from '@/components/pwa/PwaInstallButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
+import PageBackButton from '@/components/ui/PageBackButton.vue'
 import '@/redesign/owner-preview.css'
 
 type NavigationItem = { label: string; to: string }
@@ -153,10 +154,14 @@ async function logout() {
       {{ logoutError }} <button type="button" aria-label="Đóng thông báo lỗi" @click="logoutError = ''">Đóng</button>
     </div>
     <main id="main-content" class="rb7-content" tabindex="-1">
-      <div v-if="!isOverview" class="rb7-location">
-        <RouterLink v-if="auth.user?.properties" class="record-link" to="/properties">{{ property?.name ?? 'Chọn khu trọ' }}</RouterLink>
-        <span v-else>{{ isOwner ? 'Chủ trọ' : 'Người thuê' }}</span>
-        <span aria-hidden="true">/</span><span>{{ title }}</span>
+      <div class="rb7-location">
+        <PageBackButton v-if="!route.meta.hasPageBackLink" :fallback="home" />
+        <div v-else id="page-return" />
+        <template v-if="!isOverview">
+          <RouterLink v-if="auth.user?.properties" class="record-link" to="/properties">{{ property?.name ?? 'Chọn khu trọ' }}</RouterLink>
+          <span v-else>{{ isOwner ? 'Chủ trọ' : 'Người thuê' }}</span>
+          <span class="rb7-location-separator" aria-hidden="true">/</span><span>{{ title }}</span>
+        </template>
       </div>
       <div :key="route.path" class="rb7-view">
         <RouterView :key="auth.user ? auth.user.id + ':' + auth.user.role + ':' + (auth.user.property_id ?? '') : 'anonymous'" />

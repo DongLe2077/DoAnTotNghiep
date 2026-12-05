@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import { computed, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -44,10 +45,19 @@ function prepare() {
 }
 async function upload() {
   if (!saved.value || client.busy.value) return
-  if (!files.value.length && !pendingPhotos.value) { completed.value = true; await router.push(`/tenant/maintenance/${saved.value.id}?created=1`); return }
-  pendingPhotos.value ??= [...files.value]
-  try { await client.post(`/maintenance-requests/${saved.value.id}/photos`, photoFormData(pendingPhotos.value)); files.value = []; pendingPhotos.value = null; completed.value = true; await router.push(`/tenant/maintenance/${saved.value.id}?created=1`) }
-  catch (caught) { if (toApiError(caught).status === 422) pendingPhotos.value = null }
+  if (files.value.length || pendingPhotos.value) {
+    pendingPhotos.value ??= [...files.value]
+    try {
+      await client.post(`/maintenance-requests/${saved.value.id}/photos`, photoFormData(pendingPhotos.value))
+      files.value = []
+      pendingPhotos.value = null
+    } catch (caught) {
+      if (toApiError(caught).status === 422) pendingPhotos.value = null
+      return
+    }
+  }
+  completed.value = true
+  await router.replace(`/tenant/maintenance/${saved.value.id}?created=1`)
 }
 async function send() {
   if (client.busy.value || saved.value) return
@@ -63,7 +73,7 @@ void loadEligibility()
 </script>
 <template>
   <section class="management-page tenant-page tenant-workspace tenant-maintenance tenant-form">
-    <RouterLink class="back-link" to="/tenant/maintenance">← Báo hỏng của tôi</RouterLink>
+    <PageReturnLink to="/tenant/maintenance" keep-list-query>Báo hỏng của tôi</PageReturnLink>
     <header class="management-header">
       <div>
         <span class="tenant-kicker">Hỗ trợ nơi ở</span>
@@ -93,7 +103,7 @@ void loadEligibility()
         <TenantPhotoPicker v-model="files" class="tenant-report-photo-field" :existing="saved.photos.length" :disabled="client.busy.value || !!pendingPhotos" />
         <div class="button-row tenant-report-actions">
           <UiButton :loading="client.busy.value" @click="upload">{{ client.busy.value ? 'Đang gửi ảnh…' : files.length ? 'Gửi lại ảnh đã chọn' : 'Hoàn tất, xem yêu cầu' }}</UiButton>
-          <RouterLink v-if="files.length && !client.busy.value" class="record-link" :to="`/tenant/maintenance/${saved.id}?created=1`">Xem yêu cầu đã gửi →</RouterLink>
+          <RouterLink v-if="files.length && !client.busy.value" class="record-link" :to="`/tenant/maintenance/${saved.id}?created=1`" replace>Xem yêu cầu đã gửi →</RouterLink>
         </div>
       </article>
       <article v-else-if="review" class="record-card form-grid tenant-report-form">

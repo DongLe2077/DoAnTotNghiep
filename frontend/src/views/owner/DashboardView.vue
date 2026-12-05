@@ -15,16 +15,25 @@ const month = ref(localEventTime().slice(0, 7)), data = ref<Dashboard | null>(nu
 const reportedMonth = ref(month.value)
 let sequence = 0, alive = true
 onBeforeUnmount(() => { alive = false; sequence++ })
-async function load(requested = month.value) {
+async function load(requested = month.value, background = false) {
   reportedMonth.value = requested
   const current = ++sequence
-  loading.value = true; error.value = ''
-  try { const result = await get<{ data: Dashboard }>('/dashboard', { month: requested }); if (alive && current === sequence) data.value = result.data }
-  catch (caught) { if (alive && current === sequence) { data.value = null; error.value = toApiError(caught).message } }
-  finally { if (alive && current === sequence) loading.value = false }
+  if (!background) { loading.value = true; error.value = '' }
+  try {
+    const result = await get<{ data: Dashboard }>('/dashboard', { month: requested })
+    if (alive && current === sequence) { data.value = result.data; error.value = '' }
+  } catch (caught) {
+    if (!alive || current !== sequence) return
+    const failure = toApiError(caught)
+    if (!background || !data.value || [401, 403, 404, 409].includes(failure.status)) {
+      data.value = null; error.value = failure.message
+    }
+  } finally {
+    if (alive && current === sequence) loading.value = false
+  }
 }
 void load()
-useLiveRefresh('property', () => !loading.value ? load(reportedMonth.value) : false)
+useLiveRefresh('property', () => !loading.value ? load(reportedMonth.value, true) : false)
 </script>
 <template>
   <section class="management-page dashboard-page">

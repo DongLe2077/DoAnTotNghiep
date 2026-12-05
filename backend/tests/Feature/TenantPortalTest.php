@@ -38,12 +38,12 @@ class TenantPortalTest extends TestCase
     {
         $other = Tenant::create(['full_name' => 'Hồ sơ khác', 'phone_number' => '0999999999', 'identity_number' => 'SECRET-OTHER']);
         $this->getJson('/api/tenant/profile?tenant_id='.$other->id.'&user_id=999')->assertOk()->assertExactJson(['data' => [
-            'id' => $this->tenant->id, 'full_name' => 'Nguyễn Người Thuê', 'phone_number' => '0900000000', 'identity_number' => 'TEST-SELF',
+            'id' => $this->tenant->id, 'full_name' => 'Nguyễn Người Thuê', 'phone_number' => '0900000000', 'identity_number' => 'TEST-SELF', 'hometown' => null,
             'account' => ['id' => $this->account->id, 'username' => $this->account->username, 'role' => 'tenant',
                 'tenant_id' => $this->tenant->id, 'is_active' => true],
         ]])->assertHeader('Cache-Control', 'no-store, private')->assertDontSee('SECRET-OTHER')->assertDontSee('password_hash');
         $this->getJson('/api/tenant/profile/'.$other->id)->assertNotFound();
-        $this->patchJson('/api/tenant/profile', ['full_name' => 'Ghi đè', 'role' => 'owner'])->assertStatus(405);
+        $this->patchJson('/api/tenant/profile', ['full_name' => 'Ghi đè', 'role' => 'owner'])->assertUnprocessable();
         $this->assertSame('Nguyễn Người Thuê', $this->tenant->fresh()->full_name);
     }
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import { useRoute } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -14,7 +15,7 @@ void load()
 </script>
 <template>
   <section class="management-page tenant-page tenant-workspace">
-    <RouterLink class="back-link" to="/notifications?type=owner_announcement">← Thông báo chung</RouterLink>
+    <PageReturnLink to="/notifications?type=owner_announcement">Thông báo chung</PageReturnLink>
     <UiPageState v-if="loading" kind="loading" />
     <UiPageState v-else-if="error" :kind="status === 404 ? 'not-found' : 'error'"
       :description="status === 404 ? 'Thông báo không tồn tại hoặc không nằm trong danh sách gửi cho tài khoản của bạn.' : error">

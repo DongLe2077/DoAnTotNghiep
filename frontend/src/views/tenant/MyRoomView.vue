@@ -10,7 +10,7 @@ import { formatMoney } from '@/lib/format'
 import { formatUnitPrice } from '@/lib/unit-price'
 import { formatDateTime } from '@/lib/notifications'
 import type { MyStay } from '@/types/tenant'
-const { data: stay, loading, error, status, load, refresh } = useTenantResource<MyStay | null>('/current-stay')
+const { data: stay, loading, error, status, load, refresh } = useTenantResource<MyStay | null>('/current-stay', false)
 void load()
 useLiveRefresh('property', () => !loading.value ? refresh() : false)
 </script>

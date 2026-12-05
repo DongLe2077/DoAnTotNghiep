@@ -14,6 +14,7 @@ class TenantResource extends JsonResource
             'full_name' => $this->full_name,
             'phone_number' => $this->phone_number,
             'identity_number' => $this->identity_number,
+            'hometown' => $this->hometown,
             'account' => $this->whenLoaded('user', fn () => new AuthUserResource($this->user)),
             'current_stay' => $this->whenLoaded('stays', fn () => $this->stays->isEmpty() ? null : new TenantStayResource($this->stays->first())),
             'history_count' => (int) $this->stays_count,

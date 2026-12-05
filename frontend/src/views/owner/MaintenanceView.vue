@@ -11,7 +11,7 @@ import { formatDateTime } from '@/lib/notifications'
 import { maintenanceStatuses, maintenanceStatusLabel, maintenanceStatusTone, type MaintenanceRequest, type MaintenanceStatus } from '@/types/maintenance'
 
 const route = useRoute(), router = useRouter()
-const { items, loading, loadError, page, lastPage, total, load } = useOwnerList<MaintenanceRequest>('/maintenance-requests')
+const { items, loading, loadError, page, lastPage, total, load, refresh } = useOwnerList<MaintenanceRequest>('/maintenance-requests')
 const search = ref(''), status = ref(''), from = ref(''), until = ref('')
 const room = ref<number[]>([]), reporter = ref<number[]>([]), submittedBy = ref<number | null>(null), filterError = ref('')
 let sequence = 0
@@ -55,7 +55,7 @@ watch(() => route.fullPath, async (_path, previous) => {
   await load(requestedPage.value, filters)
   if (current === sequence && !loadError.value && page.value !== requestedPage.value) await changePage(page.value)
 }, { immediate: true })
-useLiveRefresh('property', () => !loading.value ? load(page.value) : false)
+useLiveRefresh('property', () => !loading.value ? refresh() : false)
 </script>
 
 <template>

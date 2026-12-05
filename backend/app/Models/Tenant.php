@@ -16,6 +16,7 @@ class Tenant extends Model
         'full_name',
         'phone_number',
         'identity_number',
+        'hometown',
     ];
 
     protected function casts(): array

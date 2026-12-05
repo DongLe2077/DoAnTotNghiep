@@ -4,9 +4,12 @@ namespace App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Tenant\StayIndexRequest;
+use App\Http\Requests\Tenant\UpdateProfileRequest;
 use App\Http\Resources\AuthUserResource;
 use App\Http\Resources\MyStayResource;
+use App\Models\Tenant;
 use App\Services\TenantPortal;
+use App\Services\TenantRegistry;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -17,13 +20,15 @@ class ProfileController extends Controller
 
     public function show(Request $request): JsonResponse
     {
-        $actor = $request->user('web');
-        $tenant = $this->portal->profile($actor);
+        return $this->profileResponse($request, $this->portal->profile($request->user('web')));
+    }
 
-        return response()->json(['data' => [
-            ...$tenant->only(['id', 'full_name', 'phone_number', 'identity_number']),
-            'account' => new AuthUserResource($actor),
-        ]]);
+    public function update(UpdateProfileRequest $request, TenantRegistry $registry): JsonResponse
+    {
+        $tenant = $this->portal->profile($request->user('web'));
+        $tenant = $registry->update($tenant, $request->validated());
+
+        return $this->profileResponse($request, $tenant);
     }
 
     public function currentStay(Request $request): JsonResponse
@@ -38,5 +43,13 @@ class ProfileController extends Controller
         return MyStayResource::collection($this->portal->stays($request->user('web'))
             ->orderByDesc('moved_in_at')->orderByDesc('id')
             ->paginate($request->validated('per_page', 15))->withQueryString());
+    }
+
+    private function profileResponse(Request $request, Tenant $tenant): JsonResponse
+    {
+        return response()->json(['data' => [
+            ...$tenant->only(['id', 'full_name', 'phone_number', 'identity_number', 'hometown']),
+            'account' => new AuthUserResource($request->user('web')),
+        ]]);
     }
 }

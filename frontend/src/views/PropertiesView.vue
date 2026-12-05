@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import JoinPropertyPanel from '@/components/tenancy/JoinPropertyPanel.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import PageBackButton from '@/components/ui/PageBackButton.vue'
 import OwnerField from '@/components/owner/OwnerField.vue'
 import { api, prepareCsrf, toApiError } from '@/lib/api'
 import { selectProperty } from '@/lib/property-selection'
@@ -21,15 +22,23 @@ const form = reactive({ name: '', address: '', contact_name: '', phone: '', emai
 const photo = ref<File | null>(null)
 const creating = ref(false)
 
-async function load() {
-  loading.value = true
-  propertyError.value = ''
+let loadVersion = 0
+async function load(background = false) {
+  const version = ++loadVersion
+  if (!background) { loading.value = true; propertyError.value = '' }
   try {
-    properties.value = (await api.get<{ data: Property[] }>('/properties')).data.data
+    const response = await api.get<{ data: Property[] }>('/properties')
+    if (version !== loadVersion) return
+    properties.value = response.data.data
+    propertyError.value = ''
   } catch (e) {
-    propertyError.value = toApiError(e).message
+    if (version !== loadVersion) return
+    const failure = toApiError(e)
+    const accessLost = [401, 403, 404, 409].includes(failure.status)
+    if (accessLost) properties.value = []
+    if (!background || accessLost) propertyError.value = failure.message
   } finally {
-    loading.value = false
+    if (version === loadVersion) loading.value = false
   }
 }
 
@@ -90,20 +99,22 @@ async function logout() {
   }
 }
 
-onMounted(load)
+onMounted(() => load())
 </script>
 
 <template>
   <main class="property-page rb7-theme">
     <header class="property-header">
+      <PageBackButton fallback="/find-rooms" />
       <img src="/icons/rentbase-mark.svg" width="44" height="44" alt="" />
       <strong>RentBase</strong>
-      <UiButton variant="secondary" :disabled="busy" @click="logout">Đăng xuất</UiButton>
+      <UiButton class="property-signout" variant="secondary" :disabled="busy" @click="logout">Đăng xuất</UiButton>
     </header>
     <nav class="button-row property-links" v-if="auth.user?.properties" aria-label="Tìm phòng trọ">
       <RouterLink class="record-link" to="/notifications">Thông báo</RouterLink>
       <RouterLink class="record-link" to="/find-rooms">Tìm phòng trọ</RouterLink>
       <RouterLink class="record-link" to="/my-room-requests">Yêu cầu của tôi</RouterLink>
+      <RouterLink class="record-link" :to="{ name: 'account' }">Tài khoản</RouterLink>
     </nav>
     <h1>Khu trọ của bạn</h1>
     <p class="help-text">{{ canCreate ? 'Chọn khu đã được duyệt, nhập mã mời hoặc tạo khu mới.' : 'Chọn khu đã được duyệt hoặc nhập mã mời của chủ trọ.' }}</p>
@@ -142,14 +153,14 @@ onMounted(load)
         </div>
       </form>
     </section>
-    <JoinPropertyPanel v-if="auth.user?.properties" @refreshed="load" />
+    <JoinPropertyPanel v-if="auth.user?.properties" @refreshed="load(true)" />
   </main>
 </template>
 
 <style scoped>
 .property-page { display: grid; gap: 16px; width: min(100%, 960px); margin: auto; padding: clamp(16px, 4vw, 36px); }
 .property-header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.property-header button { margin-left: auto; }
+.property-signout { margin-inline-start: auto; }
 .property-links { margin: 16px 0; }
 h1 { margin: 0; font-size: clamp(30px, 6vw, 42px); }
 h2 { margin: 0; }

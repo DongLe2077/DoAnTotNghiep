@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import ScheduledDeleteButton from '@/components/owner/ScheduledDeleteButton.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -27,15 +28,24 @@ const descriptionOpen = ref<boolean | null>(null), historyOpen = ref(false), exp
 const editing = ref(false), reviewing = ref(false), conflicted = ref(false), clientError = ref('')
 const status = ref<'in_progress' | 'resolved'>('in_progress'), resolution = ref(''), version = ref('')
 let sequence = 0, alive = true
-async function load() {
+async function load(background = false) {
   const current = ++sequence
-  request.value = null; loading.value = true; loadError.value = ''; loadStatus.value = 0
+  if (!background) {
+    request.value = null; loading.value = true; loadError.value = ''; loadStatus.value = 0
+  }
   try {
     if (!Number.isSafeInteger(id.value) || id.value < 1) throw new ApiError(404, 'Không tìm thấy yêu cầu sửa chữa.')
     const result = await get<{ data: MaintenanceRequest }>(`/maintenance-requests/${id.value}`)
-    if (alive && current === sequence) request.value = result.data
+    if (alive && current === sequence) {
+      request.value = result.data; loadError.value = ''; loadStatus.value = 0
+    }
   } catch (caught) {
-    if (alive && current === sequence) { const normalized = toApiError(caught); loadError.value = normalized.message; loadStatus.value = normalized.status }
+    if (alive && current === sequence) {
+      const normalized = toApiError(caught)
+      if (!background || [401, 403, 404].includes(normalized.status)) {
+        request.value = null; loadError.value = normalized.message; loadStatus.value = normalized.status
+      }
+    }
   } finally { if (alive && current === sequence) loading.value = false }
 }
 function openEdit() {
@@ -64,7 +74,11 @@ async function reloadConflict() {
   closeEdit(); notice.value = 'Đã tải lại yêu cầu. Hãy xem cập nhật mới nhất trước khi tiếp tục xử lý.'
   await load()
 }
-function focusRefresh() { if (!editing.value && !busy.value && !loading.value) void load() }
+function focusRefresh() {
+  if (document.visibilityState === 'visible' && request.value && !editing.value && !busy.value && !loading.value && !document.querySelector('dialog[open]')) {
+    void load(true)
+  }
+}
 watch(id, () => { closeEdit(); notice.value = ''; savedUpdate.value = false; void load() }, { immediate: true })
 watch(() => auth.user ? `${auth.user.id}:${auth.user.role}` : '', () => { sequence++; request.value = null; editing.value = false; resolution.value = ''; version.value = ''; notice.value = ''; savedUpdate.value = false }, { flush: 'sync' })
 window.addEventListener('focus', focusRefresh)
@@ -73,9 +87,9 @@ onBeforeUnmount(() => { alive = false; sequence++; request.value = null; window.
 
 <template>
   <section class="management-page">
-    <RouterLink class="back-link" :to="{ path: '/owner/maintenance', state: { savedMaintenanceId: savedUpdate ? id : null } }">← Yêu cầu sửa chữa</RouterLink>
+    <PageReturnLink :to="{ path: '/owner/maintenance', state: { savedMaintenanceId: savedUpdate ? id : null } }" :keep-list-query="!savedUpdate">Yêu cầu sửa chữa</PageReturnLink>
     <UiPageState v-if="loading" kind="loading" title="Đang tải yêu cầu sửa chữa…" />
-    <UiPageState v-else-if="loadError" :kind="loadStatus === 404 ? 'not-found' : loadStatus === 403 ? 'forbidden' : 'error'" :title="loadStatus === 404 ? 'Không tìm thấy yêu cầu sửa chữa' : undefined" :description="loadError"><UiButton v-if="![403, 404].includes(loadStatus)" @click="load">Tải lại</UiButton></UiPageState>
+    <UiPageState v-else-if="loadError" :kind="loadStatus === 404 ? 'not-found' : loadStatus === 403 ? 'forbidden' : 'error'" :title="loadStatus === 404 ? 'Không tìm thấy yêu cầu sửa chữa' : undefined" :description="loadError"><UiButton v-if="![403, 404].includes(loadStatus)" @click="load()">Tải lại</UiButton></UiPageState>
     <template v-else-if="request">
       <header class="management-header workflow-header"><div><h1>{{ request.title }}</h1><p>Phòng {{ request.room.room_number }} · Yêu cầu #{{ request.id }}</p></div><ScheduledDeleteButton kind="maintenance" :id="request.id" :label="request.title" button-label="Xóa báo hỏng" /></header>
       <UiNotice v-if="notice" tone="success">{{ notice }}</UiNotice>
@@ -86,7 +100,7 @@ onBeforeUnmount(() => { alive = false; sequence++; request.value = null; window.
           <div v-if="request.resolution" class="workflow-update"><p class="plain-content">{{ request.resolution }}</p></div>
           <div class="button-row workflow-actions">
             <UiButton v-if="request.can_process" @click="openEdit">{{ request.status === 'submitted' ? 'Tiếp nhận / xử lý' : 'Cập nhật xử lý' }}</UiButton>
-            <UiButton variant="ghost" :disabled="busy" @click="load">Tải lại yêu cầu</UiButton>
+            <UiButton variant="ghost" :disabled="busy" @click="load()">Tải lại yêu cầu</UiButton>
           </div>
         </section>
         <MaintenancePhotos :request-id="request.id" :photos="request.photos" />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import { useLiveRefresh } from '@/composables/useLiveRefresh'
 import { ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -14,6 +15,7 @@ import { formatDateTime } from '@/lib/notifications'
 import { maintenanceStatuses, maintenanceStatusLabel, maintenanceStatusTone } from '@/types/maintenance'
 import type { MyMaintenance } from '@/types/tenant'
 const route = useRoute(), uploaded = ref(false), historyOpen = ref(false)
+const refreshing = ref(false), refreshFailed = ref(false)
 // Returning from a file chooser must not unmount the uploader and discard selected files.
 const { data: report, loading, error, status, load, refresh } = useTenantResource<MyMaintenance>(() => `/maintenance-requests/${route.params.id}`, false)
 const currentStep = {
@@ -21,13 +23,20 @@ const currentStep = {
   in_progress: 'Bạn sẽ nhận được thông báo khi có tiến độ mới.',
   resolved: 'Chủ trọ đã hoàn tất yêu cầu.',
 }
+async function refreshProgress() {
+  if (refreshing.value) return
+  refreshing.value = true
+  refreshFailed.value = false
+  try { refreshFailed.value = !await refresh() }
+  finally { refreshing.value = false }
+}
 async function refreshPhotos() { uploaded.value = true; await load() }
 void load()
-useLiveRefresh('property', () => !loading.value ? refresh() : false)
+useLiveRefresh('property', () => !loading.value && !refreshing.value ? refresh() : false)
 </script>
 <template>
   <section class="management-page tenant-page tenant-workspace tenant-maintenance">
-    <RouterLink class="back-link" to="/tenant/maintenance">← Báo hỏng của tôi</RouterLink>
+    <PageReturnLink to="/tenant/maintenance" keep-list-query>Báo hỏng của tôi</PageReturnLink>
     <UiPageState v-if="loading" kind="loading" />
     <UiPageState v-else-if="error" :kind="status === 403 || status === 404 ? 'not-found' : 'error'" :title="status === 403 || status === 404 ? 'Yêu cầu không còn khả dụng' : 'Chưa tải được yêu cầu'" :description="status === 403 || status === 404 ? 'Bạn chỉ xem được yêu cầu do chính tài khoản mình gửi.' : error"><UiButton @click="load">Tải lại</UiButton></UiPageState>
     <template v-else-if="report">
@@ -37,10 +46,11 @@ useLiveRefresh('property', () => !loading.value ? refresh() : false)
           <h1>{{ report.title }}</h1>
           <p>Phòng {{ report.room.room_number }} · Gửi lúc {{ formatDateTime(report.submitted_at) }}</p>
         </div>
-        <UiButton variant="secondary" :loading="loading" @click="load">Cập nhật tiến độ</UiButton>
+        <UiButton variant="secondary" :loading="refreshing" @click="refreshProgress">Làm mới tiến độ</UiButton>
       </header>
       <UiNotice v-if="route.query.created === '1'" tone="success">Đã gửi báo hỏng đến chủ trọ.</UiNotice>
       <UiNotice v-if="uploaded" tone="success">Ảnh đã được gửi thành công.</UiNotice>
+      <UiNotice v-if="refreshFailed" tone="warning">Chưa làm mới được tiến độ. Hãy thử lại.</UiNotice>
       <div class="detail-sections workflow-sections tenant-repair-detail">
         <article class="record-card tenant-highlight tenant-repair-progress" aria-labelledby="tenant-progress-heading">
           <header>

@@ -3,6 +3,7 @@ import { useLiveRefresh } from '@/composables/useLiveRefresh'
 import { onMounted, ref } from 'vue'
 import OwnerPager from '@/components/owner/OwnerPager.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import PageBackButton from '@/components/ui/PageBackButton.vue'
 import UiPageState from '@/components/ui/UiPageState.vue'
 import { api, prepareCsrf, toApiError } from '@/lib/api'
 import { formatDateTime } from '@/lib/notifications'
@@ -14,15 +15,22 @@ const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
 
-async function load(page = 1) {
-  loading.value = true
-  error.value = ''
+let loadVersion = 0
+async function load(page = 1, background = false) {
+  const version = ++loadVersion
+  if (!background) { loading.value = true; error.value = '' }
   try {
-    results.value = (await api.get<Paged<RoomRequest>>('/marketplace/requests', { params: { page } })).data
+    const response = await api.get<Paged<RoomRequest>>('/marketplace/requests', { params: { page } })
+    if (version === loadVersion) { results.value = response.data; error.value = '' }
   } catch (e) {
-    error.value = toApiError(e).message
+    if (version !== loadVersion) return
+    const failure = toApiError(e)
+    if (!background || [401, 403, 404, 409].includes(failure.status)) {
+      results.value = undefined
+      error.value = failure.message
+    }
   } finally {
-    loading.value = false
+    if (version === loadVersion) loading.value = false
   }
 }
 
@@ -42,14 +50,16 @@ async function act(row: RoomRequest, action: 'accept_time' | 'cancel') {
 }
 
 onMounted(() => load())
-useLiveRefresh('user', () => !busy.value && !loading.value ? load(results.value?.meta.current_page) : false)
+useLiveRefresh('user', () => !busy.value && !loading.value ? load(results.value?.meta.current_page, true) : false)
 </script>
 
 <template>
   <main class="request-page rb7-theme">
     <nav class="button-row" aria-label="Điều hướng">
-      <RouterLink class="record-link" to="/find-rooms">← Tìm phòng</RouterLink>
+      <PageBackButton fallback="/find-rooms" />
+      <RouterLink class="record-link" to="/find-rooms">Tìm phòng</RouterLink>
       <RouterLink class="record-link" to="/properties">Khu trọ của tôi</RouterLink>
+      <RouterLink class="record-link" :to="{ name: 'account' }">Tài khoản</RouterLink>
     </nav>
     <div class="management-header">
       <div><h1>Yêu cầu của tôi</h1><p>Theo dõi lịch xem và hồ sơ thuê đã gửi.</p></div>

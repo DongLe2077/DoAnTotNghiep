@@ -14,7 +14,7 @@ import type { MyStay } from '@/types/tenant'
 
 const props = defineProps<{ stay: MyStay | null }>()
 const endpoint = '/checkout-requests'
-const { items, loading, error, page, lastPage, total, load } = useTenantList<CheckoutApplication>(endpoint)
+const { items, loading, error, page, lastPage, total, load, refresh } = useTenantList<CheckoutApplication>(endpoint)
 const { post, remove, busy } = useTenantApi()
 const change = ref<'submit' | 'withdraw'>()
 const actionError = ref('')
@@ -23,7 +23,7 @@ const representative = computed(() => props.stay?.is_current_representative ?? f
 const pending = computed(() => items.value.find(row => row.occupancy_id === props.stay?.occupancy_id && row.status === 'pending'))
 
 void load()
-useLiveRefresh('property', () => !busy.value && !loading.value ? load() : false)
+useLiveRefresh('property', () => !busy.value && !loading.value ? refresh() : false)
 
 function open(action: 'submit' | 'withdraw') {
   change.value = action

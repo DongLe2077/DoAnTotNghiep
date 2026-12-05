@@ -91,7 +91,7 @@ class PropertyOnboardingTest extends TestCase
     {
         Storage::fake('local');
         $newOwner = User::factory()->create(['role' => User::ROLE_OWNER]);
-        $guest = User::factory()->create(['role' => 'tenant']);
+        $guest = $this->guest();
         $this->actingAs($newOwner);
         $id = $this->post('/api/properties', [
             'name' => 'Khu mới', 'address' => 'Địa chỉ mới', 'contact_name' => 'Chủ khu',
@@ -106,14 +106,14 @@ class PropertyOnboardingTest extends TestCase
         $this->getJson('/api/tenant/workspace', $this->scope($id))->assertForbidden();
     }
 
-    public function test_preview_pending_approval_and_explicit_profile_binding(): void
+    public function test_preview_pending_approval_creates_and_links_a_single_profile(): void
     {
         $invite = $this->invite();
         $code = $invite['code'];
         $persisted = DB::table('property_invitations')->find($invite['id']);
         $this->assertSame(hash('sha256', str_replace('-', '', $code)), $persisted->code_hash);
         $this->getJson('/api/owner/invitations', $this->scope())->assertOk()->assertJsonMissingPath('data.0.code');
-        $user = User::factory()->create(['role' => 'tenant']);
+        $user = $this->guest();
         $this->actingAs($user);
         $this->postJson('/api/properties/join-preview', ['code' => strtolower(str_replace('-', ' ', $code))])
             ->assertOk()->assertExactJson(['data' => ['property_name' => 'Khu A']]);
@@ -126,24 +126,21 @@ class PropertyOnboardingTest extends TestCase
             ->putJson('/api/owner/join-requests/'.$id, ['decision' => 'approved'], $this->scope($this->otherProperty))->assertNotFound();
         $this->actingAs($this->owner);
         $this->getJson('/api/owner/join-requests', $this->scope())->assertOk()->assertJsonPath('pending_count', 1);
-        $this->decide($id)->assertOk()->assertJsonPath('data.tenant_id', null);
-        $this->decide($id)->assertOk();
+        $profile = $this->decide($id)->assertOk()->json('data.tenant_id');
+        $this->assertIsInt($profile);
+        $this->decide($id)->assertOk()->assertJsonPath('data.tenant_id', $profile);
+        $this->assertDatabaseHas('tenants', ['id' => $profile, 'full_name' => $user->full_name, 'phone_number' => $user->contact_phone]);
+        $this->assertDatabaseCount('tenants', 1);
         $this->assertDatabaseHas('property_invitations', ['id' => $invite['id'], 'approvals' => 1]);
         $this->assertDatabaseCount('invoice_access_grants', 0);
 
         $this->actingAs($user);
         $this->getJson('/api/properties/join-requests')->assertOk()->assertJsonPath('data.0.status', 'approved');
-        $this->getJson('/api/tenant/workspace', $this->scope())->assertOk()->assertJsonPath('data.rental_status', 'unlinked');
+        $this->getJson('/api/tenant/workspace', $this->scope())->assertOk()->assertJsonPath('data.rental_status', 'no_current_stay');
         $this->getJson('/api/tenant/invoices', $this->scope())->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/owner/rooms', $this->scope())->assertForbidden();
         $this->postJson('/api/properties', ['name' => 'Khu không được tạo', 'address' => 'Địa chỉ thử'])->assertForbidden();
 
-        $this->actingAs($this->owner);
-        $profile = $this->postJson('/api/owner/tenants', [
-            'full_name' => 'Người vừa duyệt', 'phone_number' => '0900000000',
-        ], $this->scope())->assertCreated()->json('data.id');
-        $this->putJson('/api/properties/tenant-link', ['user_id' => $user->id, 'tenant_id' => $profile], $this->scope())->assertNoContent();
-        $this->actingAs($user)->getJson('/api/tenant/workspace', $this->scope())->assertOk()->assertJsonPath('data.rental_status', 'no_current_stay');
         $this->getJson('/api/tenant/profile', $this->scope())->assertOk()->assertJsonPath('data.id', $profile);
         $this->getJson('/api/tenant/invoices', $this->scope())->assertOk()->assertJsonCount(0, 'data');
     }
@@ -151,7 +148,7 @@ class PropertyOnboardingTest extends TestCase
     public function test_rotation_rechecks_pending_code_and_new_code_repairs_the_same_request(): void
     {
         $invite = $this->invite();
-        $member = User::factory()->create(['role' => 'tenant']);
+        $member = $this->guest();
         $this->actingAs($member);
         $id = $this->join($invite['code']);
         $this->actingAs($this->owner);
@@ -170,15 +167,15 @@ class PropertyOnboardingTest extends TestCase
     {
         $expired = $this->invite(['days' => 1]);
         $limited = $this->invite(['max_approvals' => 1]);
-        $first = User::factory()->create(['role' => 'tenant']);
-        $second = User::factory()->create(['role' => 'tenant']);
+        $first = $this->guest();
+        $second = $this->guest();
         $this->actingAs($first);
         $firstId = $this->join($limited['code']);
         $expiredId = $this->joinAt($expired['code'], $firstId);
         $this->actingAs($second);
         $secondId = $this->join($limited['code']);
         $this->deleteJson('/api/properties/join-requests/'.$firstId)->assertNotFound();
-        $third = User::factory()->create(['role' => 'tenant']);
+        $third = $this->guest();
         $this->actingAs($third);
         $thirdId = $this->join($limited['code']);
         $this->travel(2)->days();
@@ -199,8 +196,8 @@ class PropertyOnboardingTest extends TestCase
     public function test_revoke_is_local_and_approved_nonresident_receives_general_notice(): void
     {
         $invite = $this->invite();
-        $user = User::factory()->create(['role' => 'tenant']);
-        $waiting = User::factory()->create(['role' => 'tenant']);
+        $user = $this->guest();
+        $waiting = $this->guest();
         $this->actingAs($user);
         $id = $this->join($invite['code']);
         $this->actingAs($waiting);
@@ -231,15 +228,12 @@ class PropertyOnboardingTest extends TestCase
     public function test_rejoining_does_not_restore_a_revoked_invoice_grant(): void
     {
         $invite = $this->invite();
-        $member = User::factory()->create(['role' => 'tenant']);
+        $member = $this->guest();
         $this->actingAs($member);
         $id = $this->join($invite['code']);
 
         $this->actingAs($this->owner);
-        $this->decide($id)->assertOk();
-        $tenant = $this->postJson('/api/owner/tenants', ['full_name' => 'Người đại diện', 'phone_number' => '0900000000'], $this->scope())
-            ->assertCreated()->json('data.id');
-        $this->putJson('/api/properties/tenant-link', ['user_id' => $member->id, 'tenant_id' => $tenant], $this->scope())->assertNoContent();
+        $tenant = $this->decide($id)->assertOk()->json('data.tenant_id');
         $room = $this->postJson('/api/owner/rooms', ['room_number' => 'A101', 'capacity' => 2, 'default_monthly_rent' => '2000'], $this->scope())
             ->assertCreated()->json('data.id');
         $group = $this->postJson('/api/owner/rental-groups', ['group_code' => 'TEAM-A'], $this->scope())
@@ -269,12 +263,38 @@ class PropertyOnboardingTest extends TestCase
 
     public function test_invitation_attempts_are_throttled_without_creating_requests(): void
     {
-        $this->actingAs(User::factory()->create(['role' => 'tenant']));
+        $this->actingAs($this->guest());
         for ($attempt = 0; $attempt < 12; $attempt++) {
             $this->postJson('/api/properties/join-preview', ['code' => 'not-a-code'])->assertUnprocessable();
         }
         $this->postJson('/api/properties/join-requests', ['code' => 'not-a-code'])->assertTooManyRequests();
         $this->assertDatabaseCount('property_join_requests', 0);
+    }
+
+    public function test_pending_invitation_exposes_only_scoped_matches_and_waits_for_explicit_review(): void
+    {
+        $invite = $this->invite();
+        $member = $this->guest();
+        $id = $this->actingAs($member)->postJson('/api/properties/join-requests', ['code' => $invite['code']])->assertCreated()->json('data.id');
+        $base = ['full_name' => $member->full_name, 'phone_number' => '0901234545'];
+        $profile = $this->actingAs($this->owner)->postJson('/api/owner/tenants', $base, $this->scope())->assertCreated()->json('data.id');
+        $this->actingAs($this->otherOwner)->postJson('/api/owner/tenants', $base, $this->scope($this->otherProperty))->assertCreated();
+        $this->getJson('/api/owner/join-requests?request_id='.$id, $this->scope($this->otherProperty))
+            ->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($this->owner)->getJson('/api/owner/join-requests?request_id='.$id, $this->scope())
+            ->assertOk()->assertJsonCount(1, 'data.0.profile_candidates')->assertJsonPath('data.0.profile_candidates.0.id', $profile);
+        $this->decide($id)->assertConflict();
+        $this->assertDatabaseHas('property_join_requests', ['id' => $id, 'status' => 'pending']);
+        $this->assertDatabaseHas('property_invitations', ['id' => $invite['id'], 'approvals' => 0]);
+        $this->putJson('/api/owner/join-requests/'.$id, ['decision' => 'approved', 'tenant_id' => $profile], $this->scope())
+            ->assertOk()->assertJsonPath('data.tenant_id', $profile);
+        $this->assertDatabaseHas('tenants', ['id' => $profile, 'phone_number' => '0901234545']);
+        $this->assertDatabaseCount('tenants', 2);
+    }
+
+    private function guest(): User
+    {
+        return User::factory()->create(['role' => 'tenant', 'full_name' => fake()->name(), 'contact_phone' => fake()->unique()->numerify('09########')]);
     }
 
     private function scope(?int $property = null): array

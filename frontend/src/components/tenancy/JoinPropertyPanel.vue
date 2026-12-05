@@ -20,17 +20,25 @@ const loading = ref(false)
 
 watch(code, () => { preview.value = null; error.value = '' })
 
-async function refresh(page = 1, notifyParent = true) {
-  loading.value = true
-  historyError.value = ''
+let historyVersion = 0
+async function refresh(page = 1, notifyParent = true, background = false) {
+  const version = ++historyVersion
+  if (!background) { loading.value = true; historyError.value = '' }
   try {
     const response = await api.get<Paged<JoinRequest>>('/properties/join-requests', { params: { page } })
+    if (version !== historyVersion) return
     history.value = response.data
+    historyError.value = ''
     if (notifyParent) emit('refreshed')
   } catch (e) {
-    historyError.value = toApiError(e).message
+    if (version !== historyVersion) return
+    const failure = toApiError(e)
+    if (!background || [401, 403, 404, 409].includes(failure.status)) {
+      history.value = null
+      historyError.value = failure.message
+    }
   } finally {
-    loading.value = false
+    if (version === historyVersion) loading.value = false
   }
 }
 
@@ -85,7 +93,7 @@ async function withdraw(id: number) {
 }
 
 onMounted(() => refresh(1, false))
-useLiveRefresh('user', () => !loading.value ? refresh() : false)
+useLiveRefresh('user', () => !loading.value && !busy.value ? refresh(history.value?.meta.current_page, true, true) : false)
 </script>
 
 <template>

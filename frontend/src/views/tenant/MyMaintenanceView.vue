@@ -14,7 +14,7 @@ import { maintenanceStatusLabel, maintenanceStatusTone } from '@/types/maintenan
 import type { EligibleStay, MyMaintenance } from '@/types/tenant'
 const route = useRoute(), router = useRouter(), q = ref(''), selectedStatus = ref('')
 const hasFilters = ref(false)
-const { items, page, lastPage, total, loading, error, load } = useTenantList<MyMaintenance>('/maintenance-requests')
+const { items, page, lastPage, total, loading, error, load, refresh } = useTenantList<MyMaintenance>('/maintenance-requests')
 const client = useTenantApi(), eligible = ref<EligibleStay[]>([]), eligibilityError = ref(''), checking = ref(true)
 let alive = true, sequence = 0
 onBeforeUnmount(() => { alive = false; sequence++ })
@@ -33,7 +33,7 @@ watch(() => route.query, query => {
   void load(1, filters())
 }, { immediate: true })
 void checkEligibility()
-useLiveRefresh('property', () => !loading.value ? load(page.value) : false)
+useLiveRefresh('property', () => !loading.value ? refresh() : false)
 </script>
 <template>
   <section class="management-page tenant-page tenant-workspace tenant-maintenance">

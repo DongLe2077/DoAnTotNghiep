@@ -22,7 +22,10 @@ class PhaseSixTest extends TestCase
         $this->travelTo(now()->setDate(2026, 10, 1)->startOfDay());
         $this->createCashBookSchema();
         foreach (glob(database_path('migrations/2026_11_*.php')) as $file) {
-            if (basename($file) !== '2026_11_23_000001_add_one_time_and_rounded_invoices.php') {
+            if (! in_array(basename($file), [
+                '2026_11_23_000001_add_one_time_and_rounded_invoices.php',
+                '2026_11_27_000001_add_hometown_to_tenants.php',
+            ], true)) {
                 (require $file)->up();
             }
         }

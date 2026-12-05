@@ -11,7 +11,11 @@ use stdClass;
 
 class PropertyOnboarding
 {
-    public function __construct(private readonly PropertyAccess $access) {}
+    public function __construct(
+        private readonly PropertyAccess $access,
+        private readonly PropertyWorkspaces $workspaces,
+        private readonly IntakeProfiles $profiles,
+    ) {}
 
     public function invitations(User $owner, int $propertyId, int $page): array
     {
@@ -126,21 +130,25 @@ class PropertyOnboarding
         });
     }
 
-    public function ownerRequests(User $owner, int $propertyId, string $status, int $page): array
+    public function ownerRequests(User $owner, int $propertyId, string $status, int $page, ?int $requestId = null): array
     {
         $this->access->owner($owner, $propertyId);
         $rows = $this->requests()->where('j.property_id', $propertyId)
             ->when($status !== 'all', fn ($query) => $query->where('j.status', $status))
+            ->when($requestId !== null, fn ($query) => $query->where('j.id', $requestId))
             ->latest('j.id')->paginate(12, page: $page);
 
-        return $this->page($rows, $this->ownerRequestData(...)) + [
+        $directory = $rows->getCollection()->contains(fn ($row) => $row->status === 'pending' && $row->tenant_id === null)
+            ? $this->profiles->directory($propertyId) : [];
+
+        return $this->page($rows, fn ($row) => $this->ownerRequestData($row, $directory)) + [
             'pending_count' => DB::table('property_join_requests')->where('property_id', $propertyId)->where('status', 'pending')->count(),
         ];
     }
 
-    public function decide(User $owner, int $propertyId, int $id, string $decision): array
+    public function decide(User $owner, int $propertyId, int $id, string $decision, array $profileOptions = []): array
     {
-        return $this->lockedProperty($propertyId, function () use ($owner, $propertyId, $id, $decision) {
+        return $this->lockedProperty($propertyId, function () use ($owner, $propertyId, $id, $decision, $profileOptions) {
             $this->access->owner($owner, $propertyId);
             $row = DB::table('property_join_requests')->where('property_id', $propertyId)->where('id', $id)->lockForUpdate()->first();
             abort_unless($row, 404);
@@ -151,14 +159,20 @@ class PropertyOnboarding
             if ($decision === 'approved') {
                 $invite = $this->invitation($propertyId, (int) $row->invitation_id);
                 $this->requireUsable($invite, 409);
-                abort_unless(DB::table('users')->where('id', $row->user_id)->where('is_active', true)->exists(), 409, 'Tài khoản này không còn hoạt động.');
+                $user = User::query()->where('is_active', true)->lockForUpdate()->find($row->user_id);
+                abort_unless($user, 409, 'Tài khoản này không còn hoạt động.');
                 $member = $this->membership($propertyId, (int) $row->user_id)->first();
                 abort_if($member && $member->status === 'approved' && $member->revoked_at === null, 409, 'Tài khoản đã là thành viên khu trọ.');
+                $profile = $this->profiles->resolve(
+                    $propertyId, $user->id, isset($member->tenant_id) ? (int) $member->tenant_id : null,
+                    $user->full_name, $user->contact_phone, $profileOptions,
+                );
                 DB::table('property_memberships')->updateOrInsert(
                     ['property_id' => $propertyId, 'user_id' => $row->user_id],
                     ['role' => 'member', 'status' => 'approved', 'approved_by' => $owner->id, 'approved_at' => now(),
                         'revoked_at' => null, 'updated_at' => now(), ...($member ? [] : ['created_at' => now()])],
                 );
+                $this->workspaces->linkTenant($owner, $propertyId, $user->id, $profile->id);
                 DB::table('property_invitations')->where('id', $invite->id)->increment('approvals', 1, ['updated_at' => now()]);
             }
 
@@ -267,8 +281,9 @@ class PropertyOnboarding
                 ->on('i.id', '=', 'j.invitation_id')->on('i.property_id', '=', 'j.property_id'))
             ->leftJoin('property_memberships as m', fn ($join) => $join
                 ->on('m.property_id', '=', 'j.property_id')->on('m.user_id', '=', 'j.user_id'))
+            ->leftJoin('tenants as t', fn ($join) => $join->on('t.id', '=', 'm.tenant_id')->on('t.property_id', '=', 'j.property_id'))
             ->select(['j.*', 'p.name as property_name', 'u.full_name', 'u.username', 'u.contact_phone',
-                'i.expires_at', 'i.revoked_at', 'i.approvals', 'i.max_approvals', 'm.status as membership_status', 'm.tenant_id']);
+                'i.expires_at', 'i.revoked_at', 'i.approvals', 'i.max_approvals', 'm.status as membership_status', 'm.tenant_id', 't.phone_number as tenant_phone']);
     }
 
     private function ownRequest(int $userId, int $id): array
@@ -291,11 +306,14 @@ class PropertyOnboarding
         ];
     }
 
-    private function ownerRequestData(stdClass $row): array
+    private function ownerRequestData(stdClass $row, array $directory = []): array
     {
         return $this->requestData($row) + [
             'user_id' => (int) $row->user_id, 'full_name' => $row->full_name, 'username' => $row->username,
             'contact_phone' => $row->contact_phone, 'tenant_id' => $row->tenant_id === null ? null : (int) $row->tenant_id,
+            'tenant_phone' => $row->tenant_phone,
+            'profile_candidates' => $row->status === 'pending' && $row->tenant_id === null
+                ? $this->profiles->candidates($directory, (int) $row->user_id, $row->full_name, $row->contact_phone) : [],
         ];
     }
 

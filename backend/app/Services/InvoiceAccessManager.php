@@ -31,7 +31,7 @@ class InvoiceAccessManager
                 throw ValidationException::withMessages(['representative_assignment_id' => 'Người đại diện cần tài khoản người thuê đang hoạt động.']);
             }
             $this->revokeCurrent($locked);
-            InvoiceAccessGrant::create([
+            $grant = InvoiceAccessGrant::create([
                 'invoice_id' => $locked->id,
                 'occupancy_id' => $locked->occupancy_id,
                 'user_id' => $user->id,
@@ -39,6 +39,7 @@ class InvoiceAccessManager
                 'granted_by' => $actorId,
                 'grant_reason' => $data['grant_reason'],
             ]);
+            app(AppNotifications::class)->invoiceAvailable($locked, $grant);
 
             return $locked;
         }, 3);

@@ -40,6 +40,7 @@ class InvoiceBillingTest extends TestCase
         $preview = $this->preview($occupancy)->assertOk()->assertJsonPath('data.can_issue', true)
             ->assertJsonPath('data.total_amount', '3000000.00')->assertJsonPath('data.items.0.quantity', '1.000');
         $this->assertSame(0, Invoice::count());
+        $this->assertDatabaseCount('app_notifications', 0);
         $issued = $this->issue($occupancy, $preview->json('data.preview_token'))->assertCreated()
             ->assertJsonPath('data.total_amount', '3000000.00')->assertJsonPath('data.payment_status', 'unpaid');
         $this->assertSame(1, Invoice::count());
@@ -47,8 +48,18 @@ class InvoiceBillingTest extends TestCase
         $this->assertSame(1, InvoiceAccessGrant::count());
         $this->assertSame($this->owner->id, Invoice::first()->issued_by);
         $this->issue($occupancy, $preview->json('data.preview_token'))->assertConflict();
+        $this->assertDatabaseCount('app_notifications', 1);
         $this->putJson('/api/owner/invoices/'.$issued->json('data.id'), [])->assertStatus(405);
         $this->deleteJson('/api/owner/invoices/'.$issued->json('data.id'))->assertStatus(405);
+        $recipient = User::findOrFail(InvoiceAccessGrant::sole()->user_id);
+        $this->actingAs($recipient, 'web')->getJson('/api/notifications')
+            ->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.data.title', 'Bạn có hóa đơn mới')
+            ->assertJsonPath('data.0.invoice_id', $issued->json('data.id'))
+            ->assertJsonPath('data.0.is_read', false);
+        $this->getJson('/api/notifications/unread-count')->assertOk()->assertJsonPath('data.unread_count', 1);
+        $this->actingAs(User::factory()->create(['role' => 'tenant']), 'web')
+            ->getJson('/api/notifications')->assertOk()->assertJsonCount(0, 'data');
     }
 
     public function test_electricity_and_water_use_the_applied_price_snapshot(): void
@@ -211,6 +222,29 @@ class InvoiceBillingTest extends TestCase
         $this->issue($occupancy, $preview->json('data.preview_token'))->assertCreated();
         $this->assertSame(0, InvoiceAccessGrant::count());
         $this->assertSame($rep->id, Invoice::first()->representative_assignment_id);
+        $this->assertDatabaseCount('app_notifications', 0);
+    }
+
+    public function test_granting_access_after_issue_notifies_the_recipient_once(): void
+    {
+        $occupancy = $this->occupancy(['ended_at' => '2026-01-20 00:00:00']);
+        $rep = $occupancy->representativeAssignments()->firstOrFail();
+        $recipient = $rep->tenantStay->tenant->user;
+        $recipient->update(['is_active' => false]);
+        $preview = $this->preview($occupancy)->assertJsonPath('data.recipient_user_id', null);
+        $id = $this->issue($occupancy, $preview->json('data.preview_token'))->assertCreated()->json('data.id');
+        $this->assertDatabaseCount('app_notifications', 0);
+
+        $recipient->update(['is_active' => true]);
+        $access = "/api/owner/invoices/{$id}/access";
+        $data = ['representative_assignment_id' => $rep->id, 'grant_reason' => 'Cấp quyền xem hóa đơn'];
+        $this->putJson($access, $data)->assertOk();
+        $this->putJson($access, $data)->assertOk();
+        $this->assertDatabaseCount('app_notifications', 1);
+        $this->actingAs($recipient, 'web')->getJson('/api/notifications')
+            ->assertOk()->assertJsonPath('data.0.invoice_id', $id);
+        $this->actingAs($this->owner, 'web')->deleteJson($access)->assertOk();
+        $this->actingAs($recipient, 'web')->getJson('/api/notifications')->assertOk()->assertJsonCount(0, 'data');
     }
 
     public function test_no_representative_blocks_issue_with_actionable_preview(): void
@@ -318,6 +352,7 @@ class InvoiceBillingTest extends TestCase
             ->assertJsonPath('data.items.0.description', $payload['description'])->json('data.id');
         $this->postJson($path, $payload)->assertOk()->assertJsonPath('data.id', $oneTimeId);
         $this->postJson($path, array_replace($payload, ['description' => 'Phí khác']))->assertConflict();
+        $this->assertDatabaseCount('app_notifications', 1);
         $this->assertStringStartsWith('KT-202601-', Invoice::findOrFail($oneTimeId)->invoice_number);
 
         $monthly = $this->preview($occupancy)->assertOk()->assertJsonPath('data.can_issue', true)
@@ -335,6 +370,47 @@ class InvoiceBillingTest extends TestCase
         $tenantUser = User::whereNotNull('tenant_id')->sole();
         $this->actingAs($tenantUser, 'web')->getJson('/api/tenant/invoices/'.$oneTimeId)->assertOk()
             ->assertJsonPath('data.total_amount', '2000.00');
+        $this->getJson('/api/notifications?type=invoice_updated')
+            ->assertOk()->assertJsonCount(3, 'data')
+            ->assertJsonPath('data.2.invoice_id', $oneTimeId)
+            ->assertJsonPath('data.2.data.title', 'Bạn có khoản thu mới');
+    }
+
+    public function test_one_time_charge_can_use_an_unassigned_flat_rate_service(): void
+    {
+        $occupancy = $this->occupancy();
+        $parking = Service::create([
+            'service_code' => 'PARKING', 'name' => 'Phí giữ xe', 'billing_method' => 'per_room',
+            'unit' => 'tháng', 'default_unit_price' => '50000', 'is_active' => true,
+        ]);
+        $path = "/api/owner/occupancies/{$occupancy->id}/invoices/one-time";
+        $payload = ['billing_month' => '2026-01', 'service_id' => $parking->id, 'amount' => '45000',
+            'idempotency_key' => 'one-time-parking-fee'];
+        $payload['preview_token'] = $this->postJson($path.'/preview', $payload)->assertOk()
+            ->assertJsonPath('data.can_issue', true)->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.description', 'Phí giữ xe')
+            ->assertJsonPath('data.total_amount', '45000.00')->json('data.preview_token');
+
+        $anotherParking = $parking->replicate()->fill(['service_code' => 'PARKING-OTHER']);
+        $anotherParking->save();
+        $this->postJson($path, array_replace($payload, ['service_id' => $anotherParking->id]))->assertConflict();
+
+        $id = $this->postJson($path, $payload)->assertCreated()->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.description', 'Phí giữ xe')
+            ->assertJsonPath('data.total_amount', '45000.00')->json('data.id');
+        $this->postJson($path, $payload)->assertOk()->assertJsonPath('data.id', $id);
+        $this->postJson($path, array_replace($payload, ['service_id' => $anotherParking->id]))->assertConflict();
+        $this->assertDatabaseCount('occupancy_services', 0);
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertDatabaseCount('app_notifications', 1);
+
+        $meteredId = $this->service($occupancy)->service_id;
+        $parking->update(['is_active' => false]);
+        foreach ([$meteredId, $parking->id] as $invalidServiceId) {
+            $invalid = array_replace($payload, ['service_id' => $invalidServiceId, 'idempotency_key' => 'invalid-one-time-fee']);
+            $this->postJson($path.'/preview', $invalid)->assertUnprocessable()->assertJsonValidationErrors('service_id');
+            $this->postJson($path, $invalid)->assertUnprocessable()->assertJsonValidationErrors('service_id');
+        }
     }
 
     public function test_new_invoice_totals_round_half_up_without_changing_line_amounts(): void

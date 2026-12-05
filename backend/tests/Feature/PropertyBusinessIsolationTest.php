@@ -136,13 +136,17 @@ class PropertyBusinessIsolationTest extends TestCase
     {
         DB::table('invoices')->update(['due_date' => '2026-11-01']);
         $this->artisan('rental:remind-invoices', ['--overdue' => true, '--dry-run' => true])->assertSuccessful();
-        $this->assertDatabaseCount('app_notifications', 0);
+        $reminders = DB::table('app_notifications')->where('type', 'invoice_reminder');
+        $this->assertSame(0, $reminders->count());
         $this->artisan('rental:remind-invoices', ['--overdue' => true])->assertSuccessful();
         $this->artisan('rental:remind-invoices', ['--overdue' => true])->assertSuccessful();
-        $this->assertDatabaseCount('app_notifications', 2);
+        $this->assertSame(2, $reminders->count());
         $this->actingAs($this->member);
         foreach ([$this->a, $this->b] as $fixture) {
-            $this->getJson('/api/notifications', $fixture['headers'])->assertOk()->assertJsonCount(1, 'data');
+            $this->getJson('/api/notifications?type=invoice_reminder', $fixture['headers'])
+                ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.invoice_id', $fixture['invoice']);
+            $this->getJson('/api/notifications?type=invoice_updated', $fixture['headers'])
+                ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.invoice_id', $fixture['invoice']);
         }
     }
 

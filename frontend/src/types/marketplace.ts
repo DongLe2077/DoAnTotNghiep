@@ -1,4 +1,5 @@
 import { serverNow } from '@/lib/server-clock'
+import type { TenantProfileCandidate } from './property-onboarding'
 
 export interface RoomListing {
   id: number
@@ -44,8 +45,11 @@ export interface RoomRequest {
 }
 
 export interface OwnerRoomRequest extends RoomRequest {
+  room_number?: string | null
   tenant_id: number | null
   tenant_name: string | null
+  tenant_phone?: string | null
+  profile_candidates?: TenantProfileCandidate[]
   is_member: boolean
 }
 

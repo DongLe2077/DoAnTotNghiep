@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
+import PageBackButton from '@/components/ui/PageBackButton.vue'
 import OwnerField from '@/components/owner/OwnerField.vue'
 import { api, toApiError } from '@/lib/api'
 import { marketRedirect } from '@/router/navigation'
@@ -50,10 +51,13 @@ async function register() {
 
 <template>
   <main class="registration rb7-theme">
-    <RouterLink to="/login" class="registration-brand">
-      <img src="/icons/rentbase-mark.svg" width="44" height="44" alt="" />
-      <strong>RentBase</strong>
-    </RouterLink>
+    <header class="registration-header">
+      <PageBackButton fallback="/login" />
+      <RouterLink to="/login" class="registration-brand">
+        <img src="/icons/rentbase-mark.svg" width="44" height="44" alt="" />
+        <strong>RentBase</strong>
+      </RouterLink>
+    </header>
 
     <section class="record-card registration-panel" aria-labelledby="register-title">
       <h1 id="register-title">Tạo tài khoản</h1>
@@ -78,7 +82,9 @@ async function register() {
 
 <style scoped>
 .registration { width: min(100%, 620px); margin: 0 auto; padding: clamp(16px, 4vw, 44px); }
-.registration-brand { display: inline-flex; align-items: center; gap: 12px; margin-bottom: 24px; text-decoration: none; }
+.registration-header, .registration-brand { display: flex; align-items: center; gap: 12px; }
+.registration-header { margin-bottom: 24px; }
+.registration-brand { text-decoration: none; }
 .registration-panel { padding: clamp(20px, 4vw, 36px); }
 .registration-panel h1 { margin: 0; font-size: clamp(29px, 5vw, 42px); }
 .registration-panel form { margin-top: 22px; }

@@ -12,7 +12,7 @@ import { formatDateTime } from '@/lib/notifications'
 import { checkoutStatus, type CheckoutApplication } from '@/types/checkout'
 
 const endpoint = '/checkout-requests'
-const { items, loading, loadError, page, lastPage, total, load } = useOwnerList<CheckoutApplication>(endpoint)
+const { items, loading, loadError, page, lastPage, total, load, refresh } = useOwnerList<CheckoutApplication>(endpoint)
 const { write, busy } = useOwnerApi()
 const filter = ref<'pending' | 'history'>('pending')
 const selected = ref<CheckoutApplication>()
@@ -24,7 +24,7 @@ const notice = ref('')
 const formId = useId()
 
 watch(filter, status => load(1, { status }), { immediate: true })
-useLiveRefresh('property', () => !busy.value && !loading.value ? load() : false)
+useLiveRefresh('property', () => !busy.value && !loading.value ? refresh() : false)
 
 function open(row: CheckoutApplication, next: 'confirm' | 'reject') {
   selected.value = row

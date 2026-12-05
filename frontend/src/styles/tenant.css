@@ -99,7 +99,7 @@
   border-radius: 50%;
   font-weight: 700;
 }
-.tenant-repair-stages li[aria-current] { border-color: var(--color-action); color: var(--color-action); font-weight: 700; }
+.tenant-repair-stages li[aria-current] { border-color: var(--color-on-dark-accent, #b5c8ff); color: var(--color-on-dark-accent, #b5c8ff); font-weight: 700; }
 .tenant-repair-update { margin-top: 14px; padding: 14px; border-radius: 8px; background: #343c49; }
 .tenant-repair-update .tenant-description, .tenant-repair-description .tenant-description { margin: 8px 0 0; }
 .tenant-repair-photos { display: grid; gap: 10px; }

@@ -34,6 +34,7 @@ abstract class OwnerRequest extends FormRequest
             'full_name' => 'Họ tên',
             'phone_number' => 'Số điện thoại',
             'identity_number' => 'Số giấy tờ tùy thân',
+            'hometown' => 'Quê quán',
             'group_code' => 'Mã nhóm thuê',
             'tenant_ids' => 'Danh sách người thuê',
             'tenant_ids.*' => 'Người thuê',

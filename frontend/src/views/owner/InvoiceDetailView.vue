@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import ScheduledDeleteButton from '@/components/owner/ScheduledDeleteButton.vue'
 import PdfDownloadButton from '@/components/billing/PdfDownloadButton.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -50,7 +51,7 @@ onBeforeUnmount(() => { alive = false; sequence++ })
 </script>
 <template>
   <section class="management-page">
-    <RouterLink class="back-link" to="/owner/invoices">← Danh sách hóa đơn</RouterLink>
+    <PageReturnLink to="/owner/invoices">Danh sách hóa đơn</PageReturnLink>
     <UiPageState v-if="loading" kind="loading" />
     <UiPageState v-else-if="error" kind="error" :description="error"><UiButton @click="load">Tải lại</UiButton></UiPageState>
     <template v-else-if="invoice">

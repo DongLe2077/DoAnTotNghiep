@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
+import PageBackButton from '@/components/ui/PageBackButton.vue'
 import UiPageState from '@/components/ui/UiPageState.vue'
 import { useAuthStore } from '@/stores/auth'
 import { getRoleHome, safeRedirect } from '@/router/navigation'
@@ -30,6 +31,7 @@ async function retry() {
       <p class="connection-brand">NHÀ TRỌ</p>
       <UiPageState kind="error" heading-level="h1" title="Chưa kết nối được với máy chủ" :description="auth.connectionError || 'Máy chủ đang tạm thời không phản hồi. Bạn có thể thử kết nối lại.'">
         <template #actions>
+          <PageBackButton fallback="/find-rooms" />
           <UiButton :loading="checking" @click="retry">{{ checking ? 'Đang kết nối…' : 'Thử kết nối lại' }}</UiButton>
           <RouterLink v-if="auth.user" class="connection-home" :to="getRoleHome(auth.user.role)">Về không gian của bạn</RouterLink>
         </template>

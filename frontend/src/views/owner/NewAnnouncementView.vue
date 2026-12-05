@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -41,7 +42,7 @@ async function send() {
   }
 }
 </script>
-<template><section class="management-page"><RouterLink class="back-link" to="/owner/announcements">← Thông báo chung</RouterLink><header class="management-header"><div><span class="eyebrow">Soạn → xem người nhận → gửi</span><h1>Soạn thông báo chung</h1><p>Người nhận là người đang ở có tài khoản hoạt động, gồm cả thành viên không phải đại diện.</p></div></header>
+<template><section class="management-page"><PageReturnLink to="/owner/announcements">Thông báo chung</PageReturnLink><header class="management-header"><div><span class="eyebrow">Soạn → xem người nhận → gửi</span><h1>Soạn thông báo chung</h1><p>Người nhận là người đang ở có tài khoản hoạt động, gồm cả thành viên không phải đại diện.</p></div></header>
   <UiNotice v-if="pending" tone="warning" title="Lượt gửi đang chờ xác nhận">Yêu cầu có thể đã được ghi nhận. Giữ nguyên nội dung và gửi lại để kiểm tra; hệ thống không tạo thêm thông báo cho lượt gửi này. Sau khi đóng toàn bộ phiên trình duyệt, hãy kiểm tra danh sách đã gửi trước khi tạo lượt mới.</UiNotice>
   <UiNotice v-if="storageError" tone="warning">{{ storageError }}</UiNotice><p v-if="client.error.value" class="form-error" role="alert">{{ client.error.value }}</p>
   <form class="record-card form-grid" @submit.prevent="review"><fieldset class="form-grid" :disabled="client.busy.value || !!pending"><OwnerField v-model="title" label="Tiêu đề thông báo" name="title" required :max-length="160" :errors="client.errors.value" /><label>Nội dung thông báo<textarea v-model="body" class="ui-input announcement-editor" required maxlength="8000" rows="8" placeholder="Ví dụ: lịch kiểm tra hệ thống nước, thời gian thực hiện và hướng dẫn cho người thuê." /><span class="help-text">{{ body.length }}/8000 ký tự · Nội dung hiển thị dưới dạng văn bản.</span><span v-if="client.errors.value.body" class="field-error">{{ client.errors.value.body[0] }}</span></label><label>Gửi đến<select v-model="audience" class="ui-select"><option value="all">Toàn bộ người thuê đang ở</option><option v-if="auth.user?.properties" value="members">Tất cả thành viên đã duyệt</option><option value="rooms">Người đang ở các phòng đã chọn</option></select></label><RemotePicker v-if="audience === 'rooms'" v-model="rooms" multiple label="Phòng nhận thông báo" path="/rooms" label-key="room_number" :error="client.errors.value.room_ids?.[0]" /></fieldset><UiButton v-if="!pending" type="submit" :loading="client.busy.value" :disabled="!canPreview">Xem trước và người nhận</UiButton></form>

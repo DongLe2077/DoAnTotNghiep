@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import { useLiveRefresh } from '@/composables/useLiveRefresh'
 import PdfDownloadButton from '@/components/billing/PdfDownloadButton.vue'
 import PayosInvoiceCheckout from '@/components/billing/PayosInvoiceCheckout.vue'
@@ -28,7 +29,7 @@ function returnToList(event: MouseEvent) {
   router.back()
 }
 const notifications = useNotificationsStore()
-const { data: invoice, loading, error, status, load, refresh } = useTenantResource<Invoice>(() => `/invoices/${route.params.id}`)
+const { data: invoice, loading, error, status, load, refresh } = useTenantResource<Invoice>(() => `/invoices/${route.params.id}`, false)
 const hasBalance = computed(() => invoice.value ? tenantHasBalance(invoice.value.payment_status) : false)
 const paidReceipts = computed(() => invoice.value?.payment_status === 'paid'
   ? invoice.value.payments?.filter(payment => payment.status !== 'voided') ?? [] : [])
@@ -49,7 +50,7 @@ useLiveRefresh('property', () => !loading.value ? refresh() : false)
 </script>
 <template>
   <section class="management-page tenant-page tenant-workspace tenant-invoice">
-    <RouterLink class="back-link" :to="previousList ?? '/tenant/invoices'" @click.capture="returnToList">← Hóa đơn của tôi</RouterLink>
+    <PageReturnLink :to="previousList ?? '/tenant/invoices'" @click.capture="returnToList">Hóa đơn của tôi</PageReturnLink>
     <UiPageState v-if="loading" kind="loading" skeleton="invoice-detail" title="Đang tải chi tiết hóa đơn…" />
     <UiPageState v-else-if="error" :kind="status === 403 || status === 404 ? 'not-found' : 'error'" :title="status === 403 || status === 404 ? 'Hóa đơn không còn khả dụng' : 'Chưa tải được hóa đơn'" :description="status === 403 || status === 404 ? 'Hóa đơn không tồn tại hoặc chủ trọ đã thu hồi quyền xem của bạn.' : error"><UiButton @click="load">Tải lại</UiButton></UiPageState>
     <template v-else-if="invoice">

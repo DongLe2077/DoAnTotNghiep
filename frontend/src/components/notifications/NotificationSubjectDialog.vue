@@ -37,10 +37,12 @@ function text(value: unknown) { return typeof value === 'string' || typeof value
 function money(value: unknown) { return typeof value === 'string' ? formatMoney(value) : '—' }
 const statusLabel = computed(() => ({ submitted: 'Đã gửi', in_progress: 'Đang xử lý', resolved: 'Đã xử lý' })[text(report.value?.status) as 'submitted' | 'in_progress' | 'resolved'] ?? 'Đang cập nhật')
 
-async function load() {
+async function load(background = false) {
   const current = ++sequence
   controller?.abort()
-  subject.value = null; error.value = ''; errorStatus.value = 0; kind.value = null
+  if (!background) {
+    subject.value = null; error.value = ''; errorStatus.value = 0; kind.value = null
+  }
   if (!props.open || !props.notification || !auth.user) { loading.value = false; return }
   const ownerKey = `${auth.user.id}:${auth.user.role}`
   const target = notificationTarget(props.notification, auth.user.role)
@@ -48,16 +50,19 @@ async function load() {
   kind.value = target.kind
   const signal = new AbortController()
   controller = signal
-  loading.value = true
+  if (!background) loading.value = true
   try {
     const response = await api.get<{ data: unknown }>(target.path, { signal: signal.signal })
     if (current !== sequence || !props.open || !auth.user || ownerKey !== `${auth.user.id}:${auth.user.role}`) return
     const data = response.data.data
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new ApiError(502, 'Nội dung nhận được chưa hợp lệ. Vui lòng thử lại.')
     subject.value = data as Record<string, unknown>
+    error.value = ''; errorStatus.value = 0
   } catch (caught) {
     if (current !== sequence || !props.open) return
     const normalized = toApiError(caught)
+    if (background && ![401, 403, 404].includes(normalized.status)) return
+    subject.value = null
     errorStatus.value = normalized.status
     error.value = normalized.status === 403 || normalized.status === 404
       ? 'Nội dung đã thay đổi, không còn tồn tại hoặc bạn không còn quyền xem.' : normalized.message
@@ -73,7 +78,9 @@ watch(() => auth.user ? `${auth.user.id}:${auth.user.role}` : '', () => {
   subject.value = null; error.value = ''; errorStatus.value = 0; kind.value = null; loading.value = false
   emit('update:open', false)
 }, { flush: 'sync' })
-function revalidate() { if (document.visibilityState === 'visible' && props.open) void load() }
+function revalidate() {
+  if (document.visibilityState === 'visible' && props.open && subject.value && !loading.value) void load(true)
+}
 window.addEventListener('focus', revalidate)
 onBeforeUnmount(() => { sequence++; controller?.abort(); window.removeEventListener('focus', revalidate) })
 </script>
@@ -81,7 +88,7 @@ onBeforeUnmount(() => { sequence++; controller?.abort(); window.removeEventListe
 <template>
   <UiDialog :open="open" :title="title" @update:open="emit('update:open', $event)">
     <UiPageState v-if="loading" kind="loading" title="Đang mở nội dung…" />
-    <UiPageState v-else-if="error" :kind="errorStatus === 403 ? 'forbidden' : errorStatus === 404 ? 'not-found' : 'error'" :title="errorStatus === 403 || errorStatus === 404 ? 'Nội dung không còn khả dụng' : 'Chưa tải được nội dung'" :description="error"><template #actions><UiButton variant="secondary" @click="load">Tải lại</UiButton></template></UiPageState>
+    <UiPageState v-else-if="error" :kind="errorStatus === 403 ? 'forbidden' : errorStatus === 404 ? 'not-found' : 'error'" :title="errorStatus === 403 || errorStatus === 404 ? 'Nội dung không còn khả dụng' : 'Chưa tải được nội dung'" :description="error"><template #actions><UiButton variant="secondary" @click="load()">Tải lại</UiButton></template></UiPageState>
     <section v-else-if="announcement" aria-label="Thông báo chung"><h3 class="subject-heading">{{ text(announcement.title) }}</h3><p class="subject-description">{{ text(announcement.body) }}</p><p class="subject-note">Gửi {{ formatDateTime(text(announcement.created_at)) }}</p></section>
     <section v-else-if="invoice" aria-label="Thông tin hóa đơn">
       <p class="subject-heading">{{ text(invoice.invoice_number) }}</p>

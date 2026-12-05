@@ -3,6 +3,7 @@ import { useLiveRefresh } from '@/composables/useLiveRefresh'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
+import PageBackButton from '@/components/ui/PageBackButton.vue'
 import UiPageState from '@/components/ui/UiPageState.vue'
 import OwnerPager from '@/components/owner/OwnerPager.vue'
 import { api, prepareCsrf, toApiError } from '@/lib/api'
@@ -55,10 +56,12 @@ function restoreDraft() {
   } catch { /* Browser storage may be disabled. */ }
 }
 
-async function load(page = 1) {
+async function load(page = 1, background = false) {
   const version = ++loadVersion
-  pageError.value = ''
-  loading.value = true
+  if (!background) {
+    pageError.value = ''
+    loading.value = true
+  }
   try {
     if (id.value) {
       const response = await api.get<{ data: RoomListing }>('/marketplace/listings/' + id.value)
@@ -69,12 +72,17 @@ async function load(page = 1) {
       })
       if (version === loadVersion) results.value = response.data
     }
+    if (version === loadVersion) pageError.value = ''
   } catch (e) {
     if (version === loadVersion) {
       const failure = toApiError(e)
       if (route.name === 'market-home' && failure.status === 404) {
         await router.replace(auth.user ? workspace.value : '/login')
-      } else pageError.value = failure.message
+      } else if (!background || [401, 403, 404, 409].includes(failure.status)) {
+        listing.value = null
+        results.value = null
+        pageError.value = failure.message
+      }
     }
   } finally {
     if (version === loadVersion) loading.value = false
@@ -134,15 +142,22 @@ watch(() => route.fullPath, () => {
   restoreDraft()
   void load()
 }, { immediate: true })
-useLiveRefresh('market', () => !busy.value && !loading.value ? load(results.value?.meta.current_page) : false)
+useLiveRefresh('market', () => !busy.value && !loading.value ? load(results.value?.meta.current_page, true) : false)
 </script>
 
 <template>
   <main class="market-page rb7-theme">
     <header class="market-header">
-      <RouterLink to="/find-rooms" class="market-brand"><img src="/icons/rentbase-mark.svg" width="44" height="44" alt="" /><strong>RentBase</strong></RouterLink>
+      <div class="market-header-brand">
+        <PageBackButton :fallback="route.path === '/' ? '/' : '/find-rooms'" />
+        <RouterLink to="/find-rooms" class="market-brand"><img src="/icons/rentbase-mark.svg" width="44" height="44" alt="" /><strong>RentBase</strong></RouterLink>
+      </div>
       <nav aria-label="Tìm phòng">
-        <template v-if="auth.user"><RouterLink class="record-link" to="/my-room-requests">Yêu cầu của tôi</RouterLink><RouterLink class="record-link" :to="workspace">Khu trọ của tôi</RouterLink></template>
+        <template v-if="auth.user">
+          <RouterLink class="record-link" to="/my-room-requests">Yêu cầu của tôi</RouterLink>
+          <RouterLink class="record-link" :to="workspace">Khu trọ của tôi</RouterLink>
+          <RouterLink class="record-link" :to="{ name: 'account' }">Tài khoản</RouterLink>
+        </template>
         <RouterLink class="record-link" v-else to="/login">Đăng nhập</RouterLink>
       </nav>
     </header>
@@ -170,15 +185,18 @@ useLiveRefresh('market', () => !busy.value && !loading.value ? load(results.valu
       <UiPageState v-else-if="!visibleRooms.length" heading-level="h3" title="Chưa có phòng đang nhận khách" description="Bạn có thể quay lại khi có tin phòng mới." />
       <div v-else class="market-grid">
         <article v-for="room in visibleRooms" :key="room.id" class="record-card room-card">
-          <img v-if="room.has_photo" :src="'/api/marketplace/listings/' + room.id + '/photo'" :alt="room.title" loading="lazy" />
-          <div class="room-card-content">
-            <small>{{ room.property_name }} · {{ room.area }}</small>
-            <h3>{{ room.title }}</h3>
-            <p v-if="room.room_number" class="help-text">Số phòng <strong>{{ room.room_number }}</strong></p>
-            <p class="market-price">{{ formatMoney(room.monthly_rent ?? '0') }} <small>/ tháng</small></p>
-            <p>{{ room.occupied ? 'Ở ghép · ' : 'Phòng trống · ' }}Còn {{ room.spots }} chỗ <template v-if="room.area_m2">· {{ room.area_m2 }} m²</template></p>
-            <RouterLink class="record-link" :to="'/find-rooms/' + room.id">Xem phòng →</RouterLink>
-          </div>
+          <RouterLink class="room-card-link" :to="'/find-rooms/' + room.id"
+            :aria-label="'Xem phòng: ' + room.title + (room.room_number ? ' · ' + room.room_number : '')">
+            <img v-if="room.has_photo" :src="'/api/marketplace/listings/' + room.id + '/photo'" :alt="room.title" loading="lazy" />
+            <div class="room-card-content">
+              <small>{{ room.property_name }} · {{ room.area }}</small>
+              <h3>{{ room.title }}</h3>
+              <p v-if="room.room_number" class="help-text">Số phòng <strong>{{ room.room_number }}</strong></p>
+              <p class="market-price">{{ formatMoney(room.monthly_rent ?? '0') }} <small>/ tháng</small></p>
+              <p>{{ room.occupied ? 'Ở ghép · ' : 'Phòng trống · ' }}Còn {{ room.spots }} chỗ <template v-if="room.area_m2">· {{ room.area_m2 }} m²</template></p>
+              <span class="room-card-cta" aria-hidden="true">Xem phòng →</span>
+            </div>
+          </RouterLink>
         </article>
       </div>
       <UiButton v-if="showingSuggestions && !loading && !pageError && (results?.meta.total ?? 0) > suggestionLimit" class="market-show-all" variant="secondary" @click="showAll = true">Xem tất cả phòng</UiButton>
@@ -188,11 +206,8 @@ useLiveRefresh('market', () => !busy.value && !loading.value ? load(results.valu
     </template>
 
     <template v-else>
-      <RouterLink class="record-link" to="/find-rooms">← Tất cả phòng</RouterLink>
       <UiPageState v-if="loading" kind="loading" />
-      <UiPageState v-else-if="pageError" kind="error" :description="pageError">
-        <RouterLink class="record-link" to="/find-rooms">Xem các phòng khác</RouterLink>
-      </UiPageState>
+      <UiPageState v-else-if="pageError" kind="error" :description="pageError" />
       <template v-else-if="listing">
         <header class="management-header"><div><h1>{{ listing.title }}</h1><p>{{ listing.property_name }} · {{ listing.area }}</p></div></header>
         <div class="market-detail">
@@ -236,7 +251,7 @@ useLiveRefresh('market', () => !busy.value && !loading.value ? load(results.valu
 
 <style scoped>
 .market-page { display: grid; gap: 20px; width: min(100%, 1160px); margin: auto; padding: clamp(16px, 4vw, 36px); }
-.market-header, .market-header nav, .market-brand { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.market-header, .market-header nav, .market-header-brand, .market-brand { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .market-header { justify-content: space-between; }
 .market-brand { text-decoration: none; }
 .market-header a { overflow-wrap: anywhere; }
@@ -245,6 +260,24 @@ useLiveRefresh('market', () => !busy.value && !loading.value ? load(results.valu
 .market-filter label, .request-card label { display: grid; gap: 6px; min-width: 0; }
 .market-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); }
 .room-card { padding: 0; overflow: hidden; }
+.room-card-link { display: block; height: 100%; color: inherit; text-decoration: none; }
+.room-card-link:focus-visible { outline: 3px solid var(--color-focus, var(--color-primary)); outline-offset: -3px; }
+.room-card-link:is(:hover, :focus-visible) h3 { color: var(--color-primary); text-decoration: underline; }
+.room-card-cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-control);
+  color: var(--color-primary);
+  font-size: 14px;
+  font-weight: 650;
+}
+.room-card-link:is(:hover, :focus-visible) .room-card-cta {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
 .room-card-content { padding: 18px; }
 .market-results-title { font-size: clamp(20px, 2.5vw, 24px); margin: 0 0 12px; }
 .market-show-all { margin-top: 14px; }

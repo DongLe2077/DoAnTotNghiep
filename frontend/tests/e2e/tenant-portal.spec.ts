@@ -278,7 +278,7 @@ test('NT3 lost photo response retries only images and completes the owner-to-ten
   await apiWrite(request, 'PATCH', `/owner/maintenance-requests/${id}`, { version_token: processing.version_token, status: 'resolved', resolution: 'Đã thay van và kiểm tra hết rò.' })
   const now = (await (await request.get('/api/owner/dashboard')).json()).data.as_of
   await apiWrite(request, 'POST', `/owner/occupancies/${c.stay.id}/checkout`, { ended_at: now })
-  await page.getByRole('button', { name: 'Cập nhật tiến độ', exact: true }).click()
+  await page.getByRole('button', { name: 'Làm mới tiến độ', exact: true }).click()
   await expect(page.getByText('Đã thay van và kiểm tra hết rò.', { exact: true })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Đã xử lý' })).toBeVisible()
   await expect(page.getByText('Bổ sung ảnh sự cố', { exact: true })).toHaveCount(0)

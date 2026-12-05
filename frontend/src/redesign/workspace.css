@@ -45,6 +45,7 @@
   font-weight: 700;
 }
 .rb7-location { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; font-size: 14px; color: var(--rb7-muted); }
+@media (max-width: 600px) { .rb7-location-separator { display: none; } }
 .rb7-workspace .rb7-footer {
   max-width: 1156px;
   margin: 0 auto;

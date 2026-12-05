@@ -14,7 +14,7 @@ function refresh(force = false) {
   if (!auth.user || document.visibilityState !== 'visible' || (!force && Date.now() - lastRefresh < 5000)) return
   lastRefresh = Date.now()
   void notifications.refreshCount()
-  if (route.name === 'notifications' && !notifications.loading) void notifications.refresh()
+
 }
 function onReturn() { refresh() }
 watch(() => auth.user ? `${auth.user.id}:${auth.user.role}` : '', () => { lastRefresh = 0; refresh(true) })

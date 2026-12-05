@@ -14,20 +14,35 @@ export function useLiveRefresh(scope: Scope, refresh: () => unknown | Promise<un
   let reading = false
   let disabled = false
   let readAgain = false
+  let forceAgain = false
   let revision: string | undefined
   let channel = ''
   let socket: WebSocket | undefined
   let timer: number | undefined
   let refreshTimer: number | undefined
+  let refreshPending: 'data' | 'access' | null = null
+  let refreshing = false
   let retryAt = 0
 
-  function rerender() {
-    if (refreshTimer !== undefined) window.clearTimeout(refreshTimer)
-    refreshTimer = window.setTimeout(() => {
-      if (active && !document.hidden && navigator.onLine) {
-        void Promise.resolve().then(refresh).then(result => {
-          if (result === false && active) rerender()
-        }).catch(() => {})
+  function rerender(checkAccess = false) {
+    if (checkAccess || !refreshPending) refreshPending = checkAccess ? 'access' : 'data'
+    if (refreshing || refreshTimer !== undefined) return
+    refreshTimer = window.setTimeout(async () => {
+      refreshTimer = undefined
+      const pending = refreshPending
+      if (!active || !pending || document.hidden || !navigator.onLine) return
+      if (pending === 'data' && document.querySelector('dialog[open]')) return
+      refreshPending = null
+      refreshing = true
+      try {
+        if (await refresh() === false) {
+          if (!refreshPending || pending === 'access') refreshPending = pending
+        }
+      } catch {
+        // A failed refresh must not interrupt the current screen.
+      } finally {
+        refreshing = false
+        if (active && refreshPending) rerender()
       }
     }, 180)
   }
@@ -82,13 +97,14 @@ export function useLiveRefresh(scope: Scope, refresh: () => unknown | Promise<un
     if (!active || disabled || document.hidden || !navigator.onLine) return
     if (reading) {
       readAgain = true
+      forceAgain ||= force
       return
     }
     reading = true
     try {
       const snapshot = await state()
       if (!active) return
-      if (force || (revision !== undefined && snapshot.revision !== revision)) rerender()
+      if (force || refreshPending || (revision !== undefined && snapshot.revision !== revision)) rerender()
       revision = snapshot.revision
       if (channel !== snapshot.channel) {
         disconnect()
@@ -103,14 +119,16 @@ export function useLiveRefresh(scope: Scope, refresh: () => unknown | Promise<un
       }
       if (status === 403) {
         disconnect()
-        if (revision !== undefined) rerender()
+        if (revision !== undefined) rerender(true)
         revision = undefined
       }
     } finally {
       reading = false
       if (readAgain) {
+        const nextForce = forceAgain
         readAgain = false
-        void synchronize()
+        forceAgain = false
+        void synchronize(nextForce)
       }
     }
   }
@@ -118,7 +136,7 @@ export function useLiveRefresh(scope: Scope, refresh: () => unknown | Promise<un
   const resume = () => void synchronize(true)
   function visibility() {
     if (document.hidden) disconnect()
-    else resume()
+    else void synchronize()
   }
   onMounted(() => {
     active = true

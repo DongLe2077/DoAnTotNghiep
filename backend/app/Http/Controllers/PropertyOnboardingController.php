@@ -70,19 +70,29 @@ class PropertyOnboardingController extends Controller
     public function ownerRequests(Request $request): JsonResponse
     {
         $page = $this->page($request);
-        $data = $request->validate(['status' => ['sometimes', Rule::in(['all', 'pending', 'approved', 'rejected', 'withdrawn'])]]);
+        $data = $request->validate([
+            'status' => ['sometimes', Rule::in(['all', 'pending', 'approved', 'rejected', 'withdrawn'])],
+            'request_id' => ['sometimes', 'integer', 'min:1'],
+        ]);
 
         return response()->json($this->onboarding->ownerRequests(
-            $request->user('web'), $this->context->requireId(), $data['status'] ?? 'pending', $page,
+            $request->user('web'), $this->context->requireId(), $data['status'] ?? 'pending', $page, isset($data['request_id']) ? (int) $data['request_id'] : null,
         ));
     }
 
     public function decide(Request $request, int $id): JsonResponse
     {
         abort_unless($this->context->enabled(), 404);
-        $data = $request->validate(['decision' => ['required', Rule::in(['approved', 'rejected'])]]);
+        $data = $request->validate([
+            'decision' => ['required', Rule::in(['approved', 'rejected'])],
+            'tenant_id' => ['nullable', 'integer', 'min:1'],
+            'create_separate_profile' => ['sometimes', 'boolean'],
+            'use_request_phone' => ['sometimes', 'boolean'],
+        ]);
 
-        return response()->json(['data' => $this->onboarding->decide($request->user('web'), $this->context->requireId(), $id, $data['decision'])]);
+        return response()->json(['data' => $this->onboarding->decide(
+            $request->user('web'), $this->context->requireId(), $id, $data['decision'], $data,
+        )]);
     }
 
     public function revokeMember(Request $request, int $id): Response

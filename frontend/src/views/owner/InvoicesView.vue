@@ -15,11 +15,11 @@ import type { Invoice } from '@/types/billing'
 const route = useRoute(), router = useRouter(), dueStatus = ref(''), month = ref(''), status = ref(''), rooms = ref<number[]>([]), groups = ref<number[]>([]), pickerOpen = ref(false), occupancyId = ref<number | null>(null)
 function positiveId(value: unknown) { if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null; const id = Number(value); return Number.isSafeInteger(id) ? id : null }
 function filters() { return { ...(dueStatus.value ? { due_status: dueStatus.value } : {}), ...(month.value ? { billing_month: month.value } : {}), ...(status.value ? { payment_status: status.value } : {}), ...(rooms.value[0] ? { room_id: rooms.value[0] } : {}), ...(groups.value[0] ? { rental_group_id: groups.value[0] } : {}), ...(occupancyId.value ? { occupancy_id: occupancyId.value } : {}) } }
-const { items, loading, loadError, page, lastPage, total, load } = useOwnerList<Invoice>('/invoices')
+const { items, loading, loadError, page, lastPage, total, load, refresh } = useOwnerList<Invoice>('/invoices')
 function filter() { const query: Record<string, string> = {}; for (const [key, value] of Object.entries(filters())) query[key] = String(value); const next = router.resolve({ path: route.path, query }); if (next.fullPath === route.fullPath) void load(1, filters()); else void router.replace(next.fullPath) }
 function clearStay() { occupancyId.value = null; filter() }
 watch(() => route.query, query => { dueStatus.value = typeof query.due_status === 'string' && ['overdue', 'upcoming', 'not_set'].includes(query.due_status) ? query.due_status : ''; month.value = typeof query.billing_month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(query.billing_month) ? query.billing_month : ''; status.value = typeof query.payment_status === 'string' && ['unpaid', 'partially_paid', 'paid', 'inconsistent', 'cancelled'].includes(query.payment_status) ? query.payment_status : ''; const room = positiveId(query.room_id), group = positiveId(query.rental_group_id); rooms.value = room ? [room] : []; groups.value = group ? [group] : []; occupancyId.value = positiveId(query.occupancy_id); void load(1, filters()) }, { immediate: true })
-useLiveRefresh('property', () => !loading.value ? load(page.value) : false)
+useLiveRefresh('property', () => !loading.value ? refresh() : false)
 </script>
 <template>
   <section class="management-page">

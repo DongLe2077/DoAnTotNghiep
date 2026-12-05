@@ -1,18 +1,24 @@
 <script setup lang="ts">
 import { useLiveRefresh } from '@/composables/useLiveRefresh'
-import { onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import RequestTenantProfile from '@/components/owner/RequestTenantProfile.vue'
 import OwnerPager from '@/components/owner/OwnerPager.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import { api, prepareCsrf, toApiError } from '@/lib/api'
 import { formatDateTime } from '@/lib/notifications'
-import { invitationLabels, joinLabels, type Invitation, type JoinStatus, type MembershipAccount, type OwnerJoinRequest, type Paged } from '@/types/property-onboarding'
+import { invitationLabels, joinLabels, type Invitation, type JoinStatus, type MembershipAccount, type OwnerJoinRequest, type Paged, type TenantProfileDecision } from '@/types/property-onboarding'
 
 type Section = 'requests' | 'invitations' | 'members'
 type Decision = 'approved' | 'rejected'
-type Confirmation = { title: string; description: string; method: 'put' | 'delete' | 'rotate'; invitation?: Invitation; url: string; decision?: Decision; result: string }
+type Confirmation = { title: string; description: string; method: 'put' | 'delete' | 'rotate'; invitation?: Invitation; url: string; decision?: Decision; request?: OwnerJoinRequest; result: string }
 
+const route = useRoute()
+const router = useRouter()
+const focusedId = computed(() => typeof route.query.request_id === 'string' && /^[1-9]\d*$/.test(route.query.request_id) ? route.query.request_id : undefined)
+const profileDecision = ref<TenantProfileDecision | null>(null)
 const section = ref<Section>('requests')
 const requestStatus = ref<JoinStatus | 'all'>('pending')
 const requests = ref<Paged<OwnerJoinRequest> | null>(null)
@@ -29,24 +35,42 @@ const newCode = ref('')
 const confirm = ref<Confirmation | null>(null)
 const confirmError = ref('')
 
-async function load(page = 1) {
-  loading.value = true
-  error.value = ''
+let loadVersion = 0
+async function load(page = 1, background = false) {
+  const version = ++loadVersion
+  if (!background) { loading.value = true; error.value = '' }
   const selected = section.value
   try {
     if (selected === 'requests') {
-      const response = await api.get<Paged<OwnerJoinRequest> & { pending_count: number }>('/owner/join-requests', { params: { page, status: requestStatus.value } })
+      const response = await api.get<Paged<OwnerJoinRequest> & { pending_count: number }>('/owner/join-requests', { params: { page, status: focusedId.value ? 'all' : requestStatus.value, request_id: focusedId.value } })
+      if (version !== loadVersion) return
       requests.value = response.data
       pendingCount.value = response.data.pending_count
     } else if (selected === 'invitations') {
-      invitations.value = (await api.get<Paged<Invitation>>('/owner/invitations', { params: { page } })).data
+      const response = await api.get<Paged<Invitation>>('/owner/invitations', { params: { page } })
+      if (version !== loadVersion) return
+      invitations.value = response.data
     } else {
-      members.value = (await api.get<{ data: MembershipAccount[] }>('/properties/members')).data.data
+      const response = await api.get<{ data: MembershipAccount[] }>('/properties/members')
+      if (version !== loadVersion) return
+      members.value = response.data.data
     }
+    error.value = ''
   } catch (e) {
-    error.value = toApiError(e).message
+    if (version !== loadVersion) return
+    const failure = toApiError(e)
+    const accessLost = [401, 403, 404, 409].includes(failure.status)
+    if (accessLost) {
+      requests.value = null
+      invitations.value = null
+      members.value = []
+      pendingCount.value = null
+      confirm.value = null
+      newCode.value = ''
+    }
+    if (!background || accessLost) error.value = failure.message
   } finally {
-    loading.value = false
+    if (version === loadVersion) loading.value = false
   }
 }
 
@@ -55,7 +79,8 @@ function changeSection(next: Section) {
   section.value = next
   notice.value = ''
   newCode.value = ''
-  void load()
+  if (focusedId.value) void router.replace({ query: {} })
+  else void load()
 }
 
 async function issue(replace?: Invitation) {
@@ -89,14 +114,15 @@ async function copyCode() {
 
 function decide(row: OwnerJoinRequest, decision: Decision) {
   const approve = decision === 'approved'
+  profileDecision.value = null
   confirmError.value = ''
   confirm.value = {
     title: approve ? 'Duyệt yêu cầu tham gia?' : 'Từ chối yêu cầu tham gia?',
     description: approve
-      ? 'Hãy đối chiếu tên và số điện thoại trực tiếp với người thuê. Sau khi duyệt, người này được vào khu trọ. Bạn có thể liên kết hồ sơ thuê sau.'
+      ? 'Đối chiếu thông tin trước khi duyệt. Khách sẽ vào được khu trọ và hồ sơ được liên kết trong cùng lần lưu.'
       : 'Người này sẽ thấy yêu cầu đã bị từ chối. Tài khoản vẫn có thể sử dụng RentBase.',
-    method: 'put', url: '/owner/join-requests/' + row.id, decision,
-    result: approve ? 'Đã duyệt thành viên. Mở hồ sơ người thuê để liên kết khi đã đối chiếu.' : 'Đã từ chối yêu cầu.',
+    method: 'put', url: '/owner/join-requests/' + row.id, decision, request: approve ? row : undefined,
+    result: approve ? 'Đã duyệt tài khoản và liên kết hồ sơ.' : 'Đã từ chối yêu cầu.',
   }
 }
 
@@ -118,7 +144,7 @@ function confirmRotation(invitation: Invitation) {
 
 async function submitDecision() {
   const action = confirm.value
-  if (!action || saving.value) return
+  if (!action || saving.value || (action.request && profileDecision.value === null)) return
   if (action.method === 'rotate') {
     confirm.value = null
     await issue(action.invitation)
@@ -129,20 +155,25 @@ async function submitDecision() {
   notice.value = ''
   try {
     await prepareCsrf()
-    if (action.method === 'put') await api.put(action.url, { decision: action.decision })
+    if (action.method === 'put') await api.put(action.url, { decision: action.decision, ...profileDecision.value })
     else await api.delete(action.url)
     confirm.value = null
     notice.value = action.result
     await load()
   } catch (e) {
-    confirmError.value = toApiError(e).message
+    const failure = toApiError(e)
+    confirmError.value = Object.values(failure.errors).flat().join(' ') || failure.message
   } finally {
     saving.value = false
   }
 }
 
-onMounted(() => load())
-useLiveRefresh('property', () => !loading.value ? load() : false)
+watch(focusedId, () => { void load() }, { immediate: true })
+useLiveRefresh('property', () => {
+  if (loading.value || saving.value) return false
+  const current = section.value === 'requests' ? requests.value : invitations.value
+  return load(current?.meta.current_page, true)
+})
 </script>
 
 <template>
@@ -167,7 +198,8 @@ useLiveRefresh('property', () => !loading.value ? load() : false)
     <p v-if="loading" role="status" class="help-text">Đang tải…</p>
 
     <template v-if="section === 'requests'">
-      <label class="filter-control">Trạng thái yêu cầu
+      <RouterLink v-if="focusedId" class="record-link" to="/owner/members">Xem mọi yêu cầu</RouterLink>
+      <label v-else class="filter-control">Trạng thái yêu cầu
         <select v-model="requestStatus" class="ui-select" :disabled="loading || saving" @change="load()">
           <option value="pending">Chờ duyệt</option>
           <option value="approved">Đã duyệt</option>
@@ -248,10 +280,14 @@ useLiveRefresh('property', () => !loading.value ? load() : false)
     </template>
 
     <UiDialog :open="!!confirm" :title="confirm?.title ?? ''" :description="confirm?.description" @update:open="value => { if (!value && !saving) confirm = null }">
+      <RequestTenantProfile v-if="confirm?.request" :key="confirm.request.id" v-model="profileDecision" source="registration"
+        :contact-name="confirm.request.full_name" :contact-phone="confirm.request.contact_phone"
+        :linked-id="confirm.request.tenant_id" :linked-phone="confirm.request.tenant_phone"
+        :candidates="confirm.request.profile_candidates" :disabled="saving" />
       <p v-if="confirmError" class="form-error" role="alert">{{ confirmError }}</p>
       <template #actions>
         <UiButton variant="secondary" :disabled="saving" @click="confirm = null">Quay lại</UiButton>
-        <UiButton :variant="confirm?.method === 'delete' ? 'danger' : 'primary'" :loading="saving" @click="submitDecision">Xác nhận</UiButton>
+        <UiButton :variant="confirm?.method === 'delete' ? 'danger' : 'primary'" :loading="saving" :disabled="!!confirm?.request && profileDecision === null" @click="submitDecision">Xác nhận</UiButton>
       </template>
     </UiDialog>
   </section>

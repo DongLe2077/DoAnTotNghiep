@@ -90,6 +90,7 @@ Route::prefix('api')->name('api.')->group(function () {
                 Route::get('announcements/{announcement}', AnnouncementController::class)->name('announcements.show');
                 Route::get('access', RoleAccessController::class)->name('access');
                 Route::get('profile', [ProfileController::class, 'show'])->name('profile');
+                Route::patch('profile', [ProfileController::class, 'update'])->name('profile.update');
                 Route::get('current-stay', [ProfileController::class, 'currentStay'])->name('current-stay');
                 Route::get('checkout-requests', [CheckoutApplicationController::class, 'index'])->name('checkout-requests.index');
                 Route::post('occupancies/{occupancy}/checkout-requests', [CheckoutApplicationController::class, 'store'])->whereNumber('occupancy')->name('checkout-requests.store');

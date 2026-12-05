@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -12,17 +13,38 @@ import { toApiError } from '@/lib/api'
 import { dueDateText } from '@/lib/invoice-controls'
 import { previousMonth } from '@/lib/billing'
 import { formatMoney } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/lib/notifications'
-import type { Occupancy, ServicePeriod } from '@/types/owner'
+import type { Occupancy, PageResult, Service, ServicePeriod } from '@/types/owner'
 import type { Invoice, InvoiceKind, InvoicePreview } from '@/types/billing'
-const route = useRoute(), router = useRouter(), client = useOwnerApi()
-const occupancyId = ref<number | null>(Number(route.query.occupancy_id) > 0 ? Number(route.query.occupancy_id) : null), month = ref(typeof route.query.billing_month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(route.query.billing_month) ? route.query.billing_month : previousMonth()), dueDate = ref(''), preview = ref<InvoicePreview | null>(null), occupancy = ref<Occupancy | null>(null), reviewing = ref(false), confirm = ref(false), message = ref(''), representative = ref('')
+type InvoiceServiceDraft = {
+  ownerId: number
+  propertyId: number | null
+  occupancyId: number | null
+  month: string
+  dueDate: string
+  excludedServiceIds: number[]
+}
+
+const route = useRoute(), router = useRouter(), client = useOwnerApi(), auth = useAuthStore()
+const savedDraft = router.options.history.state.invoiceServiceDraft as InvoiceServiceDraft | undefined
+const draft = auth.user && savedDraft?.ownerId === auth.user.id && savedDraft.propertyId === (auth.user.property_id ?? null)
+  ? savedDraft : null
+const occupancyId = ref<number | null>(draft?.occupancyId ?? (Number(route.query.occupancy_id) > 0 ? Number(route.query.occupancy_id) : null))
+const month = ref(draft?.month ?? (typeof route.query.billing_month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(route.query.billing_month)
+  ? route.query.billing_month : previousMonth()))
+const dueDate = ref(draft?.dueDate ?? '')
+const preview = ref<InvoicePreview | null>(null), occupancy = ref<Occupancy | null>(null), reviewing = ref(false), confirm = ref(false), message = ref(''), representative = ref('')
 const kind = ref<InvoiceKind>('monthly')
 const description = ref('')
 const amount = ref('')
-const excludedServiceIds = ref<number[]>([])
+const oneTimeServiceId = ref<number | ''>('')
+const oneTimeServices = ref<Service[] | null>(null)
+const loadingOneTimeServices = ref(false)
+const oneTimeServicesError = ref('')
+const excludedServiceIds = ref<number[]>(draft?.excludedServiceIds ?? [])
 const oneTime = computed(() => kind.value === 'one_time')
-const hasDetails = computed(() => !oneTime.value || Boolean(description.value.trim() && amount.value))
+const hasDetails = computed(() => !oneTime.value || Boolean((oneTimeServiceId.value || description.value.trim()) && Number(amount.value) > 0))
 const previewHeading = ref<HTMLElement | null>(null)
 const previewError = ref<HTMLElement | null>(null)
 const statusMessage = ref<HTMLElement | null>(null)
@@ -58,7 +80,10 @@ const selectedServiceIds = computed(() => serviceOptions.value
   .map(service => service.service_id)
   .filter(id => !excludedServiceIds.value.includes(id)))
 
-watch([occupancyId, month, kind, description, amount, excludedServiceIds], () => { sequence++; preview.value = null; reviewing.value = false; confirm.value = false; message.value = ''; client.clearError() })
+watch([occupancyId, month, kind, description, amount, oneTimeServiceId, excludedServiceIds], () => { sequence++; preview.value = null; reviewing.value = false; confirm.value = false; message.value = ''; client.clearError() })
+watch(oneTime, active => {
+  if (active && oneTimeServices.value === null) void loadOneTimeServices()
+})
 watch([occupancyId, month], () => {
   detailSequence++
   occupancy.value = null
@@ -82,12 +107,56 @@ function toggleService(id: number) {
     : [...excludedServiceIds.value, id]
 }
 
+function rememberServiceDraft(event: MouseEvent) {
+  const owner = auth.user
+  if (!owner || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+
+  // Store this tab's inputs on the invoice history entry. Fetch services again on return.
+  router.options.history.replace(route.fullPath, {
+    invoiceServiceDraft: {
+      ownerId: owner.id,
+      propertyId: owner.property_id ?? null,
+      occupancyId: occupancyId.value,
+      month: month.value,
+      dueDate: dueDate.value,
+      excludedServiceIds: [...excludedServiceIds.value],
+    },
+  })
+}
+
 function invoicePath(id: number, invoiceKind: InvoiceKind) {
   return `/occupancies/${id}/invoices${invoiceKind === 'one_time' ? '/one-time' : ''}`
 }
 
 function oneTimeFields() {
-  return { description: description.value.trim(), amount: amount.value }
+  return oneTimeServiceId.value
+    ? { service_id: oneTimeServiceId.value, amount: amount.value }
+    : { description: description.value.trim(), amount: amount.value }
+}
+
+async function loadOneTimeServices() {
+  if (loadingOneTimeServices.value) return
+  loadingOneTimeServices.value = true
+  oneTimeServicesError.value = ''
+  try {
+    const params = { billing_method: 'per_room', is_active: 1, per_page: 100 }
+    const first = await client.get<PageResult<Service>>('/services', params)
+    const services = [...first.data]
+    for (let page = 2; page <= first.meta.last_page; page++) {
+      const result = await client.get<PageResult<Service>>('/services', { ...params, page })
+      services.push(...result.data)
+    }
+    if (alive) oneTimeServices.value = services
+  } catch (caught) {
+    if (alive) oneTimeServicesError.value = toApiError(caught).message
+  } finally {
+    if (alive) loadingOneTimeServices.value = false
+  }
+}
+
+function prefillOneTimeAmount() {
+  const service = oneTimeServices.value?.find(item => item.id === oneTimeServiceId.value)
+  amount.value = service ? Number(service.default_unit_price).toFixed(2) : ''
 }
 
 type PendingCharge = { draft: string; key: string }
@@ -172,7 +241,7 @@ onBeforeUnmount(() => { alive = false; sequence++; detailSequence++ })
 </script>
 <template>
   <section class="management-page">
-    <RouterLink class="back-link" to="/owner/invoices">← Danh sách hóa đơn</RouterLink>
+    <PageReturnLink to="/owner/invoices">Danh sách hóa đơn</PageReturnLink>
     <header class="management-header">
       <div>
         <h1>Lập hóa đơn</h1>
@@ -195,8 +264,22 @@ onBeforeUnmount(() => { alive = false; sequence++; detailSequence++ })
         <OwnerField v-model="month" label="Tháng tính tiền" name="billing_month" type="month" required :errors="client.errors.value" />
         <OccupancyPicker v-model="occupancyId" :billing-month="month" @choose="loadSelectedOccupancy" />
         <template v-if="oneTime">
-          <OwnerField v-model="description" label="Nội dung khoản thu" name="description" :max-length="255" required :errors="client.errors.value" />
-          <OwnerField v-model="amount" label="Số tiền (đ)" name="amount" type="number" min="0.01" step="0.01" required :errors="client.errors.value" />
+          <label class="select-field">
+            Dịch vụ thu riêng
+            <select v-model="oneTimeServiceId" class="ui-select" aria-describedby="one-time-service-help" @change="prefillOneTimeAmount">
+              <option value="">Khoản thu khác (nhập tay)</option>
+              <option v-for="service in oneTimeServices ?? []" :key="service.id" :value="service.id">{{ service.name }}</option>
+            </select>
+          </label>
+          <p id="one-time-service-help" class="help-text">Chọn dịch vụ tính phí theo phòng. Số tiền lấy theo giá danh mục và có thể chỉnh cho lần thu này.</p>
+          <p v-if="loadingOneTimeServices" class="help-text" role="status">Đang tải dịch vụ…</p>
+          <div v-else-if="oneTimeServicesError">
+            <p class="help-text" role="alert">{{ oneTimeServicesError }}</p>
+            <UiButton variant="secondary" @click="loadOneTimeServices">Tải lại dịch vụ</UiButton>
+          </div>
+          <p v-if="client.errors.value.service_id?.[0]" class="help-text" role="alert">{{ client.errors.value.service_id[0] }}</p>
+          <OwnerField v-if="!oneTimeServiceId" v-model="description" label="Nội dung khoản thu" name="description" :max-length="255" required :errors="client.errors.value" />
+          <OwnerField v-model="amount" label="Số tiền (đ)" name="amount" type="number" currency min="0.01" step="0.01" required :errors="client.errors.value" />
         </template>
         <fieldset v-else-if="occupancy" class="remote-picker">
           <legend>Dịch vụ thu trong hóa đơn</legend>
@@ -219,7 +302,7 @@ onBeforeUnmount(() => { alive = false; sequence++; detailSequence++ })
               </li>
             </ul>
           </div>
-          <RouterLink v-if="occupancy.is_active" class="record-link" :to="'/owner/stays/' + occupancy.id">Áp dụng dịch vụ cho đợt thuê</RouterLink>
+          <RouterLink v-if="occupancy.is_active" class="record-link" :to="'/owner/stays/' + occupancy.id" @click.capture="rememberServiceDraft">Áp dụng dịch vụ cho đợt thuê</RouterLink>
         </fieldset>
       </fieldset>
       <label>

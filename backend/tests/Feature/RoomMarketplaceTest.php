@@ -120,24 +120,23 @@ class RoomMarketplaceTest extends TestCase
         $this->getJson(self::USER_LISTINGS.'/'.$listing)->assertOk()->assertJsonPath('data.spots', 1);
     }
 
-    public function test_move_in_requires_approval_and_rechecks_room_capacity_before_creating_records(): void
+    public function test_move_in_automatically_approves_and_rechecks_room_capacity_before_creating_records(): void
     {
         $listing = $this->listing($this->room());
         $first = User::factory()->create(['role' => 'tenant']);
         $second = User::factory()->create(['role' => 'tenant']);
         $firstRequest = $this->rentalRequest($first, $listing);
         $secondRequest = $this->rentalRequest($second, $listing);
-        $this->moveIn($firstRequest, true)->assertConflict();
+        $this->moveIn($firstRequest)->assertConflict();
         $this->ownerAction($firstRequest, 'accept')->assertOk()->assertJsonPath('data.status', 'accepted');
         $this->ownerAction($secondRequest, 'accept')->assertOk();
-        $this->moveIn($firstRequest, false)->assertUnprocessable();
         $this->assertDatabaseMissing('property_memberships', ['property_id' => $this->property, 'user_id' => $first->id]);
         $this->assertDatabaseCount('occupancies', 0);
         $this->getJson(self::USER_LISTINGS.'/'.$listing)->assertOk()->assertJsonPath('data.spots', 1);
 
-        $occupancy = $this->moveIn($firstRequest, true)->assertOk()->assertJsonPath('data.status', 'moved_in')->json('data.occupancy_id');
-        $this->moveIn($firstRequest, true)->assertOk()->assertJsonPath('data.occupancy_id', $occupancy);
-        $this->moveIn($secondRequest, true)->assertConflict();
+        $occupancy = $this->moveIn($firstRequest)->assertOk()->assertJsonPath('data.status', 'moved_in')->json('data.occupancy_id');
+        $this->moveIn($firstRequest)->assertOk()->assertJsonPath('data.occupancy_id', $occupancy);
+        $this->moveIn($secondRequest)->assertConflict();
         $this->assertSame(1, DB::table('room_request_events')->where('request_id', $firstRequest)->where('status', 'moved_in')->count());
         $this->assertDatabaseCount('occupancies', 1);
         $this->assertDatabaseCount('tenants', 1);
@@ -150,6 +149,61 @@ class RoomMarketplaceTest extends TestCase
         $this->actingAs($first)->getJson('/api/tenant/invoices', $this->scope())->assertOk()->assertJsonCount(0, 'data');
     }
 
+    public function test_owner_can_confirm_rental_and_move_in_in_one_request(): void
+    {
+        $listing = $this->listing($this->room());
+        $user = User::factory()->create(['role' => 'tenant']);
+        $request = $this->rentalRequest($user, $listing);
+        $profile = $this->actingAs($this->owner)->postJson('/api/owner/tenants', [
+            'full_name' => 'Khách '.$user->id, 'phone_number' => '0905554321',
+        ], $this->scope())->assertCreated()->json('data.id');
+
+        $this->getJson(self::OWNER_REQUESTS.'?kind=rent&request_id='.$request, $this->scope())
+            ->assertOk()->assertJsonPath('data.0.profile_candidates.0.id', $profile);
+        $this->moveIn($request, ['confirm_rental' => true, 'tenant_id' => $profile, 'companion_ids' => [$profile]])
+            ->assertUnprocessable();
+        $this->assertDatabaseHas('room_requests', ['id' => $request, 'status' => 'new', 'occupancy_id' => null]);
+        $this->assertDatabaseMissing('property_memberships', ['user_id' => $user->id]);
+
+        $options = ['confirm_rental' => true, 'tenant_id' => $profile, 'owner_note' => 'Đã bàn giao phòng.'];
+        $occupancy = $this->moveIn($request, $options)->assertOk()
+            ->assertJsonPath('data.status', 'moved_in')
+            ->assertJsonPath('data.owner_note', 'Đã bàn giao phòng.')
+            ->json('data.occupancy_id');
+        $this->moveIn($request, $options)->assertOk()->assertJsonPath('data.occupancy_id', $occupancy);
+        $this->assertDatabaseCount('occupancies', 1);
+        $this->assertDatabaseCount('tenants', 1);
+        $this->assertDatabaseHas('property_memberships', [
+            'property_id' => $this->property, 'user_id' => $user->id, 'tenant_id' => $profile, 'status' => 'approved',
+        ]);
+        $this->assertDatabaseHas('tenant_stays', ['occupancy_id' => $occupancy, 'tenant_id' => $profile]);
+        $this->actingAs($user)->getJson('/api/marketplace/requests')->assertOk()
+            ->assertJsonPath('data.0.status', 'moved_in')
+            ->assertJsonPath('data.0.occupancy_id', $occupancy);
+    }
+
+    public function test_confirming_now_finishes_an_accepted_request_using_the_server_time(): void
+    {
+        $listing = $this->listing($this->room());
+        $user = User::factory()->create(['role' => 'tenant']);
+        $request = $this->rentalRequest($user, $listing);
+        $this->ownerAction($request, 'accept')->assertOk();
+
+        $url = self::OWNER_REQUESTS.'/'.$request.'/move-in';
+        $this->postJson($url, [], $this->scope())->assertUnprocessable()->assertJsonValidationErrors('started_at');
+        $this->postJson($url, ['confirm_rental' => true, 'started_at' => now()->addDay()->toDateTimeString()], $this->scope())
+            ->assertUnprocessable()->assertJsonValidationErrors('started_at');
+        $this->assertDatabaseCount('occupancies', 0);
+
+        $expected = now()->toDateTimeString();
+        $saved = $this->postJson($url, ['confirm_rental' => true], $this->scope())->assertOk()
+            ->assertJsonPath('data.status', 'moved_in')->assertJsonPath('data.moved_in_at', $expected);
+        $id = $saved->json('data.occupancy_id');
+        $this->postJson($url, ['confirm_rental' => true], $this->scope())->assertOk()->assertJsonPath('data.occupancy_id', $id);
+        $this->assertDatabaseCount('occupancies', 1);
+        $this->assertDatabaseHas('tenant_stays', ['occupancy_id' => $id]);
+    }
+
     public function test_sharing_only_publishes_occupied_rooms_that_allow_sharing(): void
     {
         $room = $this->room(2);
@@ -158,17 +212,58 @@ class RoomMarketplaceTest extends TestCase
         $second = User::factory()->create(['role' => 'tenant']);
         $firstRequest = $this->rentalRequest($first, $listing);
         $this->ownerAction($firstRequest, 'accept')->assertOk();
-        $occupancy = $this->moveIn($firstRequest, true)->assertOk()->json('data.occupancy_id');
+        $occupancy = $this->moveIn($firstRequest)->assertOk()->json('data.occupancy_id');
         $this->getJson(self::USER_LISTINGS.'/'.$listing)->assertNotFound();
         $this->actingAs($this->owner)->postJson(self::OWNER_LISTINGS.'/'.$listing,
             array_replace($this->listingData(), ['sharing' => true]), $this->scope())->assertOk();
         $this->getJson(self::USER_LISTINGS.'/'.$listing)->assertOk()->assertJsonPath('data.spots', 1);
         $secondRequest = $this->rentalRequest($second, $listing);
         $this->ownerAction($secondRequest, 'accept')->assertOk();
-        $this->moveIn($secondRequest, true)->assertOk()->assertJsonPath('data.occupancy_id', $occupancy);
+        $this->moveIn($secondRequest)->assertOk()->assertJsonPath('data.occupancy_id', $occupancy);
         $this->assertDatabaseCount('occupancies', 1);
         $this->assertDatabaseCount('tenant_stays', 2);
         $this->getJson(self::USER_LISTINGS.'/'.$listing)->assertNotFound();
+    }
+
+    public function test_move_in_duplicate_review_and_failed_save_do_not_create_partial_records(): void
+    {
+        $listing = $this->listing($this->room());
+        $user = User::factory()->create(['role' => 'tenant']);
+        $request = $this->rentalRequest($user, $listing);
+        $profile = $this->actingAs($this->owner)->postJson('/api/owner/tenants', [
+            'full_name' => 'Khách '.$user->id, 'phone_number' => '0905554321',
+        ], $this->scope())->assertCreated()->json('data.id');
+        $this->ownerAction($request, 'accept')->assertOk();
+        $this->getJson(self::OWNER_REQUESTS.'?kind=rent&request_id='.$request, $this->scope())
+            ->assertOk()->assertJsonPath('data.0.profile_candidates.0.id', $profile);
+        $this->moveIn($request)->assertConflict();
+        $this->moveIn($request, ['tenant_id' => $profile, 'companion_ids' => [$profile]])->assertUnprocessable();
+        $this->assertDatabaseMissing('property_memberships', ['property_id' => $this->property, 'user_id' => $user->id]);
+        $this->assertDatabaseCount('occupancies', 0);
+        $this->assertDatabaseCount('tenants', 1);
+        $this->assertDatabaseHas('tenants', ['id' => $profile, 'phone_number' => '0905554321']);
+        $this->moveIn($request, ['tenant_id' => $profile, 'use_request_phone' => true])->assertOk();
+        $this->assertDatabaseHas('property_memberships', ['property_id' => $this->property, 'user_id' => $user->id, 'tenant_id' => $profile]);
+        $this->assertDatabaseHas('tenants', ['id' => $profile, 'phone_number' => '090000'.str_pad((string) $user->id, 4, '0', STR_PAD_LEFT)]);
+    }
+
+    public function test_failed_check_in_rolls_back_new_profile_and_membership(): void
+    {
+        $listing = $this->listing($this->room());
+        $user = User::factory()->create(['role' => 'tenant']);
+        $request = $this->rentalRequest($user, $listing);
+        $this->ownerAction($request, 'accept')->assertOk();
+        $this->mock(\App\Services\TenancyLifecycle::class, function ($tenancy) {
+            $tenancy->shouldReceive('checkIn')->once()->andThrow(
+                \Illuminate\Validation\ValidationException::withMessages(['started_at' => 'Thời điểm nhận phòng bị trùng.']),
+            );
+        });
+        $this->moveIn($request)->assertUnprocessable()->assertJsonValidationErrors('started_at');
+        $this->assertDatabaseHas('room_requests', ['id' => $request, 'status' => 'accepted', 'occupancy_id' => null]);
+        $this->assertDatabaseMissing('property_memberships', ['property_id' => $this->property, 'user_id' => $user->id]);
+        $this->assertDatabaseCount('occupancies', 0);
+        $this->assertDatabaseCount('tenants', 0);
+        $this->assertDatabaseCount('rental_groups', 0);
     }
 
     private function scope(?int $property = null): array
@@ -205,7 +300,9 @@ class RoomMarketplaceTest extends TestCase
 
     private function rentalRequest(User $user, int $listing): int
     {
-        return $this->actingAs($user)->postJson(self::USER_LISTINGS.'/'.$listing.'/requests', $this->requestData('rent'))
+        return $this->actingAs($user)->postJson(self::USER_LISTINGS.'/'.$listing.'/requests', array_replace($this->requestData('rent'), [
+            'contact_name' => 'Khách '.$user->id, 'contact_phone' => '090000'.str_pad((string) $user->id, 4, '0', STR_PAD_LEFT),
+        ]))
             ->assertCreated()->json('data.id');
     }
 
@@ -214,10 +311,10 @@ class RoomMarketplaceTest extends TestCase
         return $this->actingAs($this->owner)->putJson(self::OWNER_REQUESTS.'/'.$id, $data + ['action' => $action], $this->scope());
     }
 
-    private function moveIn(int $id, bool $approve)
+    private function moveIn(int $id, array $profile = [])
     {
         return $this->actingAs($this->owner)->postJson(self::OWNER_REQUESTS.'/'.$id.'/move-in', [
-            'started_at' => now()->toDateTimeString(), 'approve_membership' => $approve,
-        ], $this->scope());
+            'started_at' => now()->toDateTimeString(),
+        ] + $profile, $this->scope());
     }
 }

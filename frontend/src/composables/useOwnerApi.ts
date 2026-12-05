@@ -56,21 +56,29 @@ export function useOwnerList<T>(path: string, initial: Record<string, unknown> =
   const page = ref(1), lastPage = ref(1), total = ref(0)
   let query = { ...initial }, sequence = 0, alive = true
   onBeforeUnmount(() => { alive = false; sequence++ })
-  async function load(nextPage = page.value, filters?: Record<string, unknown>) {
+  async function load(nextPage = page.value, filters?: Record<string, unknown>, background = false) {
     if (filters) query = { ...filters }
     const current = ++sequence
-    loading.value = true; loadError.value = ''; items.value = []
+    if (!background) { loading.value = true; loadError.value = ''; items.value = [] }
     try {
       const result = await client.get<PageResult<T>>(path, { ...query, page: nextPage, per_page: 15 })
       if (!alive || current !== sequence) return
       if (!Array.isArray(result.data) || !result.meta || !Number.isSafeInteger(result.meta.last_page) || result.meta.last_page < 1) throw new ApiError(502, 'Dữ liệu danh sách chưa hợp lệ. Vui lòng tải lại.')
-      if (nextPage > result.meta.last_page) { await load(result.meta.last_page); return }
+      if (nextPage > result.meta.last_page) { await load(result.meta.last_page, undefined, background); return }
       items.value = result.data as typeof items.value
       page.value = result.meta.current_page; lastPage.value = result.meta.last_page; total.value = result.meta.total
-    } catch (caught) { if (alive && current === sequence) loadError.value = toApiError(caught).message }
+      loadError.value = ''
+    } catch (caught) {
+      if (!alive || current !== sequence) return
+      const failure = toApiError(caught)
+      if (!background || [401, 403, 404, 409].includes(failure.status)) {
+        items.value = []; total.value = 0; loadError.value = failure.message
+      }
+    }
     finally { if (alive && current === sequence) loading.value = false }
   }
-  return { items, loading, loadError, page, lastPage, total, load }
+  const refresh = () => load(page.value, undefined, true)
+  return { items, loading, loadError, page, lastPage, total, load, refresh }
 }
 
 export function localEventTime() {

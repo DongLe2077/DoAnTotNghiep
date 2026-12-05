@@ -14,7 +14,7 @@ import type { Invoice } from '@/types/billing'
 const route = useRoute(), router = useRouter(), dueStatus = ref(''), month = ref(''), paymentStatus = ref('')
 const hasFilters = ref(false)
 const listSection = ref<HTMLElement | null>(null)
-const { items, page, lastPage, total, loading, error, load } = useTenantList<Invoice>('/invoices')
+const { items, page, lastPage, total, loading, error, load, refresh } = useTenantList<Invoice>('/invoices')
 const requestedPage = computed(() => {
   const next = typeof route.query.page === 'string' ? Number(route.query.page) : 1
   return Number.isSafeInteger(next) && next > 0 ? next : 1
@@ -50,7 +50,7 @@ watch(() => route.query, query => {
   hasFilters.value = Boolean(dueStatus.value || month.value || paymentStatus.value)
   void load(requestedPage.value, filters())
 }, { immediate: true })
-useLiveRefresh('property', () => !loading.value ? load(page.value) : false)
+useLiveRefresh('property', () => !loading.value ? refresh() : false)
 </script>
 <template>
   <section ref="listSection" class="management-page tenant-page tenant-workspace tenant-invoice-list">

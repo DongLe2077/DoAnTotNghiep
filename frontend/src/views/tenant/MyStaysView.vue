@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiPageState from '@/components/ui/UiPageState.vue'
@@ -12,7 +13,7 @@ void load()
 </script>
 <template>
   <section class="management-page tenant-page tenant-workspace">
-    <RouterLink class="back-link" to="/tenant/profile">← Thông tin cá nhân</RouterLink>
+    <PageReturnLink to="/tenant/profile">Thông tin cá nhân</PageReturnLink>
     <header class="management-header">
       <h1>Lịch sử cư trú</h1>
       <UiButton variant="secondary" :loading="loading" @click="load()">Làm mới lịch sử</UiButton>
