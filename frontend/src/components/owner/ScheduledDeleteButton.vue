@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import ScheduledDeletionPurgeDialog from '@/components/owner/ScheduledDeletionPurgeDialog.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
+import WorkspaceIcon from '@/components/ui/WorkspaceIcon.vue'
 import { useOwnerApi } from '@/composables/useOwnerApi'
 import { toApiError } from '@/lib/api'
 import { formatDateTime } from '@/lib/notifications'
@@ -12,7 +13,7 @@ type Impact = { label: string; count: number }[]
 type Preview = { label: string; impact: Impact; confirmation: string; archives_monthly_totals?: boolean }
 type Pending = { id: number; purge_at: string; problem: string | null; cleaning_photos: boolean }
 const props = withDefaults(defineProps<{
-  kind: string; id: number; label: string; buttonLabel?: string; variant?: 'ghost' | 'danger' | 'secondary'
+  kind: string; id: number; label: string; buttonLabel?: string; variant?: 'ghost' | 'danger' | 'secondary'; iconOnly?: boolean
 }>(), { buttonLabel: 'Xóa', variant: 'danger' })
 const client = useOwnerApi()
 const router = useRouter()
@@ -36,7 +37,7 @@ async function fetchPending(path: string) {
     if (current === revision) pending.value = result.data
   } catch { /* Opening the confirmation retries the lookup. */ }
 }
-watch(target, fetchPending, { immediate: true })
+watch(target, fetchPending, { immediate: !props.iconOnly })
 function syncPending(event: Event) {
   if (event instanceof CustomEvent && event.detail === target() && !dialog.value) void fetchPending(target())
 }
@@ -112,7 +113,8 @@ async function cancel() {
     :variant="pending ? 'secondary' : variant"
     :aria-label="pending ? `Chờ xóa ${label}` : `${buttonLabel} ${label}`"
     @click="open"
-  >{{ pending ? 'Chờ xóa' : buttonLabel }}</UiButton>
+    :title="iconOnly ? pending ? 'Chờ xóa' : buttonLabel : undefined"
+  ><WorkspaceIcon v-if="iconOnly" :name="pending ? 'clock' : 'trash'" /><template v-else>{{ pending ? 'Chờ xóa' : buttonLabel }}</template></UiButton>
   <Teleport to="body">
   <UiDialog :open="dialog" class="rb7-theme" :title="pending ? 'Lịch xóa dữ liệu' : 'Xác nhận lên lịch xóa'" @update:open="value => { if (!value && dialog) close() }">
     <p><strong>{{ label }}</strong></p>

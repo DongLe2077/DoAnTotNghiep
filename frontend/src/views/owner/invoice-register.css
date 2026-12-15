@@ -1,0 +1,156 @@
+.invoice-register,
+.payment-register {
+  --billing-panel: var(--color-surface, #fff);
+  --billing-border: var(--color-border, #e0e6ef);
+  --billing-muted: var(--color-text-muted, #536174);
+  margin-inline: auto;
+  max-width: 1110px;
+}
+
+.rb7-theme .billing-heading {
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 0;
+  margin-bottom: clamp(1.1rem, 2.6vw, 2rem);
+  border: 0;
+}
+.owner-shell .management-header.billing-heading h1 {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  font-size: clamp(1.65rem, 3vw, 2.2rem);
+  line-height: 1.15;
+  letter-spacing: -.035em;
+}
+.billing-heading h1 .workspace-icon {
+  width: .92em;
+  height: .92em;
+  color: var(--color-primary, #274775);
+}
+.billing-heading p { margin: .4rem 0 0; color: var(--billing-muted); }
+.billing-heading .button-row { align-items: center; flex: none; }
+.billing-heading .rb7-action { gap: .45rem; }
+
+.billing-action {
+  display: inline-flex;
+  gap: .4rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: .45rem .74rem;
+  border: 1px solid var(--color-input-border, #d6dde7);
+  border-radius: var(--radius-control, 8px);
+  background: var(--billing-panel);
+  color: var(--color-primary, #243855);
+  text-decoration: none;
+  font-size: .84rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.billing-action:hover { background: var(--color-primary-soft, #eff4fb); }
+.billing-panel {
+  min-width: 0;
+  padding: 1.05rem;
+  border: 1px solid var(--billing-border);
+  border-radius: .75rem;
+  background: var(--billing-panel);
+  box-shadow: 0 2px 4px rgb(20 32 55 / 3%);
+}
+.billing-context { color: var(--billing-muted); font-size: .875rem; margin-block: 0 .8rem; }
+.billing-context a { margin-inline-start: .3rem; }
+.billing-context span { display: block; }
+
+.invoice-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .9rem;
+  align-items: start;
+  margin-bottom: 1.2rem;
+}
+.invoice-filters {
+  display: grid;
+  grid-template-columns: minmax(8rem, 2fr) minmax(9rem, 4fr);
+  gap: .7rem .85rem;
+}
+.invoice-filters > label,
+.payment-filters > label,
+.billing-extra-filters > label { display: grid; align-content: start; min-width: 0; gap: .28rem; font-size: .83rem; }
+.invoice-search-row {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.billing-search { position: relative; flex: 1 1 9rem; }
+.billing-search .workspace-icon { position: absolute; left: .63rem; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--billing-muted); }
+.billing-search input { padding-left: 2.1rem; }
+.billing-extra-filters {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .65rem;
+  padding-top: .8rem;
+  border-top: 1px solid var(--billing-border);
+}
+.invoice-summary { min-height: 100%; }
+.invoice-summary dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; margin: 0; }
+.invoice-summary dd { margin: .45rem 0 0; font-size: 1.03rem; font-weight: 750; overflow-wrap: anywhere; }
+.invoice-summary .ui-badge { white-space: normal; }
+.billing-tone-success { color: var(--color-success, #19734d); }
+.billing-tone-warning { color: #895b13; }
+.billing-tone-danger { color: var(--color-danger, #a83938); }
+
+.invoice-rows { display: grid; gap: .64rem; }
+.invoice-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(11rem, auto) minmax(12rem, auto);
+  align-items: center;
+  gap: .8rem 1rem;
+}
+.invoice-row h2, .payment-card h2 { margin: 0; font-size: .98rem; overflow-wrap: anywhere; }
+.invoice-row p, .payment-card header p { margin: .25rem 0 0; color: var(--billing-muted); font-size: .83rem; overflow-wrap: anywhere; }
+.invoice-row-amount { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.invoice-row-amount strong { font-size: 1.18rem; }
+.invoice-row footer, .payment-card footer { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.invoice-row footer { justify-content: flex-end; }
+
+.payment-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto auto;
+  align-items: end;
+  gap: .65rem;
+  margin-bottom: 1.2rem;
+}
+.payment-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.payment-card { display: flex; flex-direction: column; }
+.payment-card header { display: flex; justify-content: space-between; align-items: start; gap: .6rem 1rem; }
+.payment-card header strong { color: var(--color-text, #172235); font-size: 1.2rem; white-space: nowrap; }
+.payment-card header p a { color: inherit; text-underline-offset: .15em; }
+.payment-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.payment-facts { display: grid; gap: .7rem; margin: .95rem 0; padding: .95rem 0; border-block: 1px solid var(--billing-border); }
+.payment-facts div { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; font-size: .87rem; }
+.payment-facts dt { color: var(--billing-muted); display: flex; align-items: center; gap: .45rem; }
+.payment-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.payment-card footer { margin-top: auto; justify-content: space-between; align-items: start; }
+.payment-correction { margin: 0 0 .65rem; color: var(--billing-muted); font-size: .8rem; }
+
+@media (max-width: 1050px) {
+  .payment-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .invoice-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .invoice-row footer { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .invoice-tools, .payment-cards { grid-template-columns: minmax(0, 1fr); }
+  .billing-heading .button-row { flex: auto; }
+}
+@media (max-width: 520px) {
+  .payment-filters, .invoice-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .payment-filters button { white-space: normal; padding-inline: .5rem; }
+  .invoice-row { grid-template-columns: minmax(0, 1fr); }
+  .invoice-row footer { justify-content: flex-start; }
+  .invoice-summary dl { gap: .4rem; }
+  .invoice-summary dd { font-size: .9rem; }
+  .payment-card header { flex-wrap: wrap; }
+  .payment-facts dt { flex-shrink: 0; }
+}

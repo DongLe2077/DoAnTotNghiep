@@ -56,6 +56,23 @@ class ScheduledDeletionController extends Controller
         return response()->noContent();
     }
 
+    public function previewBatch(): JsonResponse
+    {
+        return response()->json(['data' => $this->deletions->previewBatch()]);
+    }
+
+    public function purgeBatch(Request $request): JsonResponse
+    {
+        $input = $request->validate([
+            'jobs' => ['required', 'array', 'list', 'min:1'],
+            'jobs.*' => ['required', 'array:id,confirmation'],
+            'jobs.*.id' => ['required', 'integer', 'min:1', 'distinct'],
+            'jobs.*.confirmation' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/D'],
+        ]);
+
+        return response()->json(['data' => $this->deletions->purgeBatch($input['jobs'])]);
+    }
+
     public function destroy(int $job): Response
     {
         $this->deletions->cancel($job);

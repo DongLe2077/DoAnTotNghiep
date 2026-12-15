@@ -16,8 +16,9 @@ class CashFlowController extends Controller
     public function index(CashFlowRequest $request): AnonymousResourceCollection
     {
         $filters = $request->validated();
+        $direction = ($filters['sort'] ?? null) === 'oldest' ? 'asc' : 'desc';
 
-        return CashFlowResource::collection($this->book->ledger($filters)->orderByDesc('occurred_at')->orderByDesc('source')->orderByDesc('source_id')
+        return CashFlowResource::collection($this->book->ledger($filters)->orderBy('occurred_at', $direction)->orderBy('source', $direction)->orderBy('source_id', $direction)
             ->paginate($filters['per_page'] ?? 15)->withQueryString());
     }
 

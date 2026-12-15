@@ -1,0 +1,255 @@
+/* Layout refinements for the remaining authenticated workflows. */
+.rb7.rb7-workspace { --rb7-paper: #f4f6f9; --color-bg: #f4f6f9; }
+.workflow-danger-zone { margin-top: 20px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); }
+.workflow-danger-zone > summary { cursor: pointer; min-height: 44px; padding: 12px 15px; color: var(--color-text-secondary); font-size: 13px; font-weight: 650; }
+.workflow-danger-zone[open] > summary { border-bottom: 1px solid var(--color-border); }
+.workflow-danger-zone > div { padding: 12px 15px; }
+.workflow-danger-zone .help-text { margin: 0 0 10px; }
+.workflow-danger-zone > div > .ui-button { width: auto; max-width: 100%; min-height: 42px; padding: 7px 12px; font-size: 13px; }
+.date-local-caption { font-size: 11px; font-weight: 500; color: var(--color-text-secondary); }
+/* Album editors show a fixed title and scroll the actual content, not the entire dialog. */
+.ui-dialog:is(.room-album-dialog,.listing-album-dialog)[open] { display: flex; flex-direction: column; width: min(800px,calc(100% - 28px)); overflow: hidden; }
+.ui-dialog:is(.room-album-dialog,.listing-album-dialog) > header { flex: none; padding-bottom: 10px; border-bottom: 1px solid var(--color-border); }
+.ui-dialog:is(.room-album-dialog,.listing-album-dialog) > .content { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 3px 6px 8px; margin: 10px -6px 0; }
+.ui-dialog.listing-album-dialog .listing-editor > .button-row:last-child { position: sticky; bottom: -8px; z-index: 2; justify-content: flex-end; padding: 12px 0 4px; background: var(--color-surface); border-top: 1px solid var(--color-border); }
+.rb7.rb7-refresh {
+  --rb7-paper: #f4f6f9;
+  --color-bg: #f4f6f9;
+}
+.rb7-refresh .rb7-content { max-width: 1320px; padding-top: 24px; }
+.rb7-refresh .rb7-location { max-width: 1180px; margin: 0 auto 15px; }
+.rb7-refresh-form .rb7-location { max-width: 900px; }
+.rb7-refresh-detail.tenant-shell .rb7-location { max-width: 1000px; }
+.rb7-refresh .rb7-location :is(.record-link, .page-back) {
+  min-height: 34px;
+  background: transparent;
+  border-color: #d6dfea;
+  border-radius: 8px;
+}
+.rb7-refresh .rb7-location .page-back { width: 34px; }
+.rb7-refresh .management-page > .management-header {
+  gap: 14px 24px;
+  align-items: center;
+  padding: 0 0 16px;
+  margin: 0 0 20px;
+  border-bottom: 1px solid var(--color-border);
+}
+.rb7-refresh .management-header h1 {
+  margin: 3px 0 6px;
+  font-size: clamp(25px, 3vw, 32px);
+  letter-spacing: -.035em;
+  line-height: 1.2;
+}
+.rb7-refresh .management-header p { margin: 0; max-width: 75ch; }
+.rb7-refresh .management-header .eyebrow,
+.rb7-refresh .management-header .tenant-kicker { letter-spacing: .055em; text-transform: none; font-size: 12px; }
+.rb7-refresh .management-header :is(.ui-button, .record-link) { min-height: 40px; }
+.rb7-refresh .management-toolbar {
+  align-items: end;
+  padding: 15px;
+  gap: 12px;
+  margin-bottom: 18px;
+  box-shadow: 0 2px 6px rgb(16 38 57 / 3%);
+}
+.rb7-refresh .management-toolbar :is(.ui-input, .ui-select, .ui-button) { min-height: 40px; height: 40px; }
+.rb7-refresh .management-toolbar > label { gap: 5px; }
+.rb7-refresh .record-card { padding: 20px; min-width: 0; box-shadow: 0 2px 8px rgb(16 38 57 / 4%); }
+.rb7-refresh .record-card h2 { font-size: 18px; }
+.rb7-refresh .record-card h3 { font-size: 16px; }
+.rb7-refresh .record-facts dd { font-weight: 550; }
+.rb7-refresh .workflow-disclosure { box-shadow: 0 2px 8px rgb(16 38 57 / 3%); }
+.rb7-refresh .workflow-disclosure > summary { padding: 14px 18px; }
+.rb7-refresh .workflow-disclosure-body > .record-card { padding: 0; box-shadow: none; }
+
+/* Directory records: keep details visible and actions aligned in a single row. */
+.rb7-refresh-list .management-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.rb7-refresh-list .directory-results-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--color-border);
+  background: #f8fafc;
+}
+.rb7-refresh-list .directory-results-heading h2 { margin: 0; font-size: 16px; }
+.rb7-refresh-list .directory-results-heading span { color: var(--color-text-secondary); font-size: 13px; }
+.rb7-refresh-list .management-grid > .record-card {
+  display: grid;
+  grid-template-columns: minmax(165px, .8fr) minmax(280px, 1.3fr) minmax(220px, .9fr);
+  align-items: center;
+  gap: 16px;
+  border: 0;
+  border-radius: 0;
+  padding: 17px 18px;
+  box-shadow: none;
+}
+.rb7-refresh-list .management-grid > .record-card + .record-card { border-top: 1px solid var(--color-border); }
+.rb7-refresh-list .management-grid > .record-card > header {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+}
+.rb7-refresh-list .management-grid > .record-card h2 { margin: 0; font-size: 16px; }
+.rb7-refresh-list .management-grid > .record-card > .record-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.rb7-refresh-list .management-grid > .record-card > .record-facts > div {
+  display: grid;
+  justify-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+.rb7-refresh-list .management-grid > .record-card > .record-facts dt { font-size: 12px; }
+.rb7-refresh-list .management-grid > .record-card > .record-facts dd { text-align: start; font-size: 13px; }
+.rb7-refresh-list .management-grid > .record-card > footer {
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.rb7-refresh-list .management-grid > .record-card > footer :is(.record-link, .ui-button) {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.rb7-refresh-list .management-grid > .record-card > footer .record-link {
+  background: var(--color-primary-soft);
+  border-color: #d6e1fc;
+}
+.rb7-refresh-list .group-register > .record-card { grid-template-columns: minmax(200px, 1fr) minmax(110px, .45fr) minmax(240px, 1fr); }
+.rb7-refresh-list .group-register > .record-card > .help-text { margin: 0; font-size: 13px; }
+.rb7-refresh-list .group-register > .record-card > h2 { min-width: 0; }
+
+/* Two-column detail cards, and compact focused forms. */
+.rb7-refresh-detail .detail-sections { gap: 16px; }
+.rb7-refresh-detail .detail-sections > :is(.record-card, .invoice-summary) { min-width: 0; }
+.rb7-refresh-detail .detail-sections > .record-card:not(.tenant-highlight) > h2:first-child {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+.rb7-refresh-detail .workflow-summary {
+  border-inline-start: 4px solid var(--color-primary);
+  background: linear-gradient(125deg, #f0f4ff 0, #fff 78%);
+}
+.rb7-refresh-detail .workflow-summary .workflow-amount { font-size: clamp(28px, 4vw, 40px); }
+.rb7-refresh-detail .workflow-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rb7-refresh-detail .workflow-facts > div {
+  display: grid;
+  justify-content: start;
+  gap: 6px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: 8px;
+  padding: 12px;
+}
+.rb7-refresh-detail .workflow-facts dd { text-align: left; font-size: 17px; }
+.rb7-refresh-detail .tenant-repair-progress { background: #173248; }
+.rb7-refresh-detail .tenant-highlight { box-shadow: 0 4px 14px rgb(16 38 57 / 9%); }
+
+.rb7-refresh-form .management-page:not(.bulk-meters) { max-width: 900px; }
+.rb7-refresh-form .management-page.tenant-form { max-width: 760px; }
+.rb7-refresh-form .management-page > :is(form.record-card, .tenant-report-form) {
+  padding: clamp(18px, 3vw, 28px);
+}
+.rb7-refresh-form .management-page > form.record-card > .button-row,
+.rb7-refresh-form .tenant-report-actions {
+  justify-content: flex-end;
+  border-top: 1px solid var(--color-border);
+  padding-top: 15px;
+  margin-top: 4px;
+}
+.rb7-refresh-form .form-grid, .rb7-refresh-form .form-grid > fieldset { gap: 16px; }
+.rb7-refresh-form .remote-picker { background: #f8fafc; border-radius: 10px; }
+.rb7-refresh-form .remote-picker legend { color: var(--color-text); font-weight: 700; }
+.rb7-refresh-form .issue-panel { border-top: 3px solid var(--color-primary); }
+.rb7-refresh-form .review-box { margin-block: 0; }
+.rb7-refresh-form .workflow-steps { gap: 8px; }
+.rb7-refresh-form .workflow-steps > li { padding: 12px 8px; }
+.rb7-refresh-form .bulk-grid > .meter-row { box-shadow: 0 2px 7px rgb(16 38 57 / 4%); }
+.rb7-refresh-form .bulk-grid .row-pick { font-weight: 650; }
+@media (min-width: 701px) {
+  .rb7-refresh-form .invoice-issue-form > fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .rb7-refresh-form .invoice-issue-form > fieldset > :nth-child(n+3) { grid-column: 1 / -1; }
+}
+
+.rb7-refresh-account .account-page .password-card,
+.rb7-refresh-account .account-page .identity-card,
+.rb7-refresh-inbox .inbox-card { box-shadow: 0 2px 8px rgb(16 38 57 / 4%); }
+.rb7-refresh-account .account-page .identity-card { border-top: 3px solid #214cc7; }
+.rb7-refresh-inbox .inbox-toolbar { background: #f8fafc; border-radius: 12px 12px 0 0; }
+.rb7-refresh-inbox .notification-item--unread { background: #edf3ff; }
+
+.property-page.property-selection-refresh {
+  width: min(100%, 1040px);
+  padding: 28px 20px 42px;
+  background: transparent;
+  gap: 14px;
+}
+.property-selection-refresh > h1 { font-size: clamp(25px, 3.2vw, 33px); line-height: 1.2; }
+.property-selection-refresh .property-card {
+  border-top: 3px solid var(--color-primary);
+  box-shadow: 0 3px 10px rgb(16 38 57 / 4%);
+  padding: 20px;
+}
+.property-selection-refresh .property-card strong { font-size: 19px; }
+.property-selection-refresh .property-card .property-action { margin-top: auto; }
+.property-selection-refresh > .record-card { padding: 20px; box-shadow: 0 2px 8px rgb(16 38 57 / 4%); }
+
+@media (max-width: 1100px) {
+  .rb7-refresh-list .management-grid > .record-card, .rb7-refresh-list .group-register > .record-card {
+    grid-template-columns: minmax(155px, .8fr) minmax(0, 1.2fr);
+    gap: 12px;
+  }
+  .rb7-refresh-list .management-grid > .record-card > footer { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 700px) {
+  .rb7-refresh .rb7-content { padding-top: 16px; }
+  .rb7-refresh .management-page > .management-header { align-items: stretch; gap: 12px; }
+  .rb7-refresh .management-header h1 { font-size: 25px; }
+  .rb7-refresh .management-toolbar { padding: 12px; }
+  .rb7-refresh .management-toolbar :is(.ui-input, .ui-select, .ui-button) { min-height: 44px; height: auto; }
+  .rb7-refresh .record-card { padding: 16px; }
+  .rb7-refresh-list .management-grid > .record-card,
+  .rb7-refresh-list .group-register > .record-card { grid-template-columns: minmax(0, 1fr); padding: 15px; }
+  .rb7-refresh-list .management-grid > .record-card > header { flex-direction: row; align-items: center; flex-wrap: wrap; }
+  .rb7-refresh-list .management-grid > .record-card > .record-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .rb7-refresh-list .management-grid > .record-card > footer :is(.record-link, .ui-button) { min-height: 44px; }
+  .rb7-refresh-detail .workflow-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rb7-refresh-form .management-page > form.record-card > .button-row { justify-content: flex-start; }
+  .property-page.property-selection-refresh { padding: 20px 14px 32px; }
+}
+
+
+/* Match the breadcrumb width to the related form and avoid overlaying mobile inputs. */
+.rb7-refresh-form.tenant-shell .rb7-location { max-width: 760px; }
+.rb7-refresh-form:has(.bulk-meters) .rb7-location { max-width: 1180px; }
+.property-page.property-selection-refresh > h1 { font-size: clamp(25px, 3.2vw, 33px); }
+.property-selection-refresh .property-card strong { font-size: 19px; }
+.property-selection-refresh > .record-card h2 { font-size: 20px; }
+@media (min-width: 850px) {
+  .property-page.property-selection-refresh { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .property-selection-refresh > :not(.record-card), .property-selection-refresh > .property-create-section { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .rb7-refresh-form .tenant-report-form .tenant-report-actions {
+    position: static;
+    margin: 4px 0 0;
+    padding: 14px 0 0;
+    border-radius: 0;
+  }
+}

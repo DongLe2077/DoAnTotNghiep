@@ -19,6 +19,7 @@ class MaintenanceRequestResource extends JsonResource
             'group' => $this->whenLoaded('occupancy', fn () => $this->occupancy->rentalGroup->only(['id', 'group_code'])),
             'submitted_by' => $this->submitted_by, 'representative_assignment_id' => $this->representative_assignment_id,
             'reporter' => $this->when($owner && $this->relationLoaded('submittedBy'), fn () => $this->submittedBy->tenant?->only(['id', 'full_name', 'phone_number'])),
+            'reported_by_owner' => $this->when($owner && $this->relationLoaded('submittedBy'), fn () => $this->submittedBy->hasRole(User::ROLE_OWNER)),
             'title' => $this->title, 'description' => $this->description, 'status' => $this->status,
             'status_label' => match ($this->status) {
                 'submitted' => 'Đã gửi', 'in_progress' => 'Đang xử lý', 'resolved' => 'Đã xử lý', default => $this->status,

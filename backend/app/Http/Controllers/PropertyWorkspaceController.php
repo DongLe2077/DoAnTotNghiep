@@ -7,7 +7,6 @@ use App\Services\Tenancy\PropertyAccess;
 use App\Services\Tenancy\PropertyContext;
 use App\Services\Tenancy\PropertyWorkspaces;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -65,13 +64,14 @@ class PropertyWorkspaceController extends Controller
         return response()->json(['data' => ['property_id' => (int) $id]]);
     }
 
-    public function members(Request $request, PropertyAccess $access)
+    public function members(Request $request, PropertyAccess $access, PropertyWorkspaces $workspaces)
     {
         $context = app(PropertyContext::class);
         abort_unless($context->enabled(), 404);
-        $access->owner($request->user('web'), $context->requireId());
-        $members = DB::table('property_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
-            ->where('m.property_id', $context->requireId())->where('m.user_id', '!=', $request->user('web')->id)->where('m.status', 'approved')->whereNull('m.revoked_at')->where('u.is_active', true)
+        $propertyId = $context->requireId();
+        $owner = $request->user('web');
+        $access->owner($owner, $propertyId);
+        $members = $workspaces->activeMembers($propertyId, (int) $owner->id)
             ->orderBy('u.username')->get(['u.id', 'u.username', 'u.full_name', 'u.contact_phone', 'm.tenant_id', 'm.approved_at']);
 
         return response()->json(['data' => $members]);

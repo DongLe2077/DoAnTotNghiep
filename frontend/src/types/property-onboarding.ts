@@ -29,6 +29,7 @@ export interface OwnerJoinRequest extends JoinRequest {
   tenant_id: number | null
   tenant_name?: string | null
   tenant_phone?: string | null
+  invitation_suffix?: string
   profile_candidates?: TenantProfileCandidate[]
 }
 
@@ -51,6 +52,12 @@ export interface MembershipAccount {
   full_name: string | null
   contact_phone: string | null
   tenant_id: number | null
+}
+
+export interface MembershipSummary {
+  pending_requests: number
+  active_members: number
+  active_invitations: number
 }
 
 export interface Paged<T> {

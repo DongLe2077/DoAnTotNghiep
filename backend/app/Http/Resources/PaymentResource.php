@@ -24,6 +24,7 @@ class PaymentResource extends JsonResource
             'amount' => $this->amount, 'paid_at' => $this->paid_at->format('Y-m-d H:i:s'),
             'payment_method' => $this->payment_method, 'idempotency_key' => $this->when($isOwner, $this->idempotency_key),
             'recorded_by' => $this->when($isOwner, $this->recorded_by), 'recorded_at' => $this->recorded_at->format('Y-m-d H:i:s'),
+            'recorded_by_name' => $this->when($isOwner && $this->relationLoaded('recordedBy'), fn () => $this->recordedBy?->username),
             ...self::metadata($this->resource, $isOwner),
         ];
     }

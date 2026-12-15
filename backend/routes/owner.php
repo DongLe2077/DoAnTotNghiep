@@ -30,6 +30,8 @@ use Illuminate\Support\Facades\Route;
 // Included inside the authenticated, active owner route group.
 Route::prefix('scheduled-deletions')->name('scheduled-deletions.')->group(function () {
     Route::get('/', [ScheduledDeletionController::class, 'index'])->name('index');
+    Route::get('purge-batch/preview', [ScheduledDeletionController::class, 'previewBatch'])->name('purge-batch.preview');
+    Route::post('purge-batch', [ScheduledDeletionController::class, 'purgeBatch'])->name('purge-batch');
     Route::delete('{job}', [ScheduledDeletionController::class, 'destroy'])->whereNumber('job')->name('destroy');
     Route::get('{job}/purge/preview', [ScheduledDeletionController::class, 'previewPurge'])->whereNumber('job')->name('purge.preview');
     Route::post('{job}/purge', [ScheduledDeletionController::class, 'purge'])->whereNumber('job')->name('purge');
@@ -46,6 +48,7 @@ Route::get('invoices/{invoice}/pdf', [PdfDocumentController::class, 'invoice'])-
 Route::get('payments/{payment}/pdf', [PdfDocumentController::class, 'receipt'])->whereNumber('payment')->name('payments.pdf');
 Route::get('property', [RentalPropertyController::class, 'show'])->name('property.show');
 Route::put('property', [RentalPropertyController::class, 'update'])->name('property.update');
+Route::post('property/pdf-preview', [RentalPropertyController::class, 'pdfPreview'])->name('property.pdf-preview');
 Route::post('payments/{payment}/corrections', [PaymentController::class, 'correct'])->whereNumber('payment')->name('payments.correct');
 Route::get('maintenance-requests/{maintenanceRequest}/expenses', [MaintenanceExpenseController::class, 'index'])->whereNumber('maintenanceRequest')->name('maintenance.expenses.index');
 Route::get('maintenance-requests/{maintenanceRequest}/expenses/history', [MaintenanceExpenseController::class, 'history'])->whereNumber('maintenanceRequest')->name('maintenance.expenses.history');
@@ -59,10 +62,14 @@ Route::get('announcements/{announcement}', [AnnouncementController::class, 'show
 Route::get('announcements/{announcement}/recipients', [AnnouncementController::class, 'recipients'])->name('announcements.recipients');
 Route::get('receivables/summary', [ReceivableController::class, 'summary'])->name('receivables.summary');
 Route::get('receivables/groups', [ReceivableController::class, 'groups'])->name('receivables.groups');
+Route::post('receivables/reminders', [ReceivableController::class, 'remind'])->middleware('throttle:10,1')->name('receivables.reminders');
 Route::get('receivables', [ReceivableController::class, 'index'])->name('receivables.index');
 Route::get('rooms/rental-rate', [RoomController::class, 'rentalRate'])->name('rooms.rental-rate.show');
 Route::put('rooms/rental-rate', [RoomController::class, 'updateRentalRate'])->name('rooms.rental-rate.update');
 Route::apiResource('rooms', RoomController::class);
+Route::get('rooms/{room}/photos', [\App\Http\Controllers\Owner\RoomPhotoController::class, 'index'])->whereNumber('room');
+Route::post('rooms/{room}/photos', [\App\Http\Controllers\Owner\RoomPhotoController::class, 'store'])->whereNumber('room')->middleware('throttle:30,1');
+Route::delete('rooms/{room}/photos/{photo}', [\App\Http\Controllers\Owner\RoomPhotoController::class, 'destroy'])->whereNumber(['room', 'photo']);
 Route::apiResource('services', ServiceController::class);
 
 Route::put('tenants/{tenant}/account', [TenantController::class, 'account'])->name('tenants.account');
@@ -91,6 +98,7 @@ Route::post('occupancies/{occupancy}/invoices', [InvoiceIssueController::class, 
 Route::post('occupancies/{occupancy}/invoices/one-time/preview', [InvoiceIssueController::class, 'previewOneTime'])->name('invoices.one-time.preview');
 Route::post('occupancies/{occupancy}/invoices/one-time', [InvoiceIssueController::class, 'storeOneTime'])->name('invoices.one-time.store');
 Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
+Route::get('invoices/summary', [InvoiceController::class, 'summary'])->name('invoices.summary');
 Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
 Route::post('invoices/{invoice}/changes', [InvoiceController::class, 'change'])->name('invoices.changes');
 Route::post('invoices/{invoice}/reminder', InvoiceReminderController::class)->middleware('throttle:10,1')->name('invoices.reminder');
@@ -99,6 +107,7 @@ Route::delete('invoices/{invoice}/access', [InvoiceController::class, 'revokeAcc
 Route::get('invoices/{invoice}/payments', [PaymentController::class, 'forInvoice'])->name('invoices.payments.index');
 Route::post('invoices/{invoice}/payments', [PaymentController::class, 'store'])->name('invoices.payments.store');
 Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
+Route::get('payments/export', [PaymentController::class, 'export'])->name('payments.export');
 Route::get('payments/{payment}', [PaymentController::class, 'show'])->name('payments.show');
 Route::get('cash-transactions/{cashTransaction}/history', [CashTransactionController::class, 'history'])->name('cash-transactions.history');
 Route::post('cash-transactions/{cashTransaction}/revert', [CashTransactionController::class, 'revert'])->name('cash-transactions.revert');
@@ -106,5 +115,5 @@ Route::apiResource('cash-transactions', CashTransactionController::class)->param
 Route::get('cash-flow/summary', [CashFlowController::class, 'summary'])->name('cash-flow.summary');
 Route::get('cash-flow', [CashFlowController::class, 'index'])->name('cash-flow.index');
 Route::get('maintenance-requests/{maintenanceRequest}/history', [MaintenanceRequestController::class, 'history'])->name('maintenance-requests.history');
-Route::apiResource('maintenance-requests', MaintenanceRequestController::class)->parameters(['maintenance-requests' => 'maintenanceRequest'])->only(['index', 'show', 'update']);
+Route::apiResource('maintenance-requests', MaintenanceRequestController::class)->parameters(['maintenance-requests' => 'maintenanceRequest'])->only(['index', 'store', 'show', 'update']);
 Route::get('maintenance-requests/{maintenanceRequest}/photos/{photo}', [MaintenancePhotoController::class, 'show'])->name('maintenance-requests.photos.show');

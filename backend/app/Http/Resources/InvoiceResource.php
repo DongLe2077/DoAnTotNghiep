@@ -26,6 +26,8 @@ class InvoiceResource extends JsonResource
             'representative_assignment_id' => $this->representative_assignment_id,
             'room' => $this->whenLoaded('occupancy', fn () => $this->occupancy->room->only(['id', 'room_number'])),
             'group' => $this->whenLoaded('occupancy', fn () => $this->occupancy->rentalGroup->only(['id', 'group_code'])),
+            'recipient_name' => $this->when($isOwner && $this->relationLoaded('representativeAssignment'), fn () => $this->representativeAssignment?->tenantStay?->tenant?->full_name),
+            'latest_paid_at' => $this->whenHas('latest_paid_at'),
             'item_count' => (int) $this->item_count,
             'total_amount' => $this->money($this->total_amount),
             'paid_amount' => $this->money($this->paid_amount),

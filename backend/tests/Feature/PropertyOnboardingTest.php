@@ -125,7 +125,13 @@ class PropertyOnboardingTest extends TestCase
         $this->actingAs($this->otherOwner)
             ->putJson('/api/owner/join-requests/'.$id, ['decision' => 'approved'], $this->scope($this->otherProperty))->assertNotFound();
         $this->actingAs($this->owner);
-        $this->getJson('/api/owner/join-requests', $this->scope())->assertOk()->assertJsonPath('pending_count', 1);
+        $this->getJson('/api/owner/join-requests', $this->scope())->assertOk()
+            ->assertJsonPath('pending_count', 1)
+            ->assertJsonPath('data.0.invitation_suffix', $persisted->code_suffix)
+            ->assertJsonMissingPath('data.0.code');
+        $this->getJson('/api/owner/membership-summary', $this->scope())->assertOk()
+            ->assertExactJson(['data' => ['pending_requests' => 1, 'active_members' => 0, 'active_invitations' => 1]]);
+        $this->getJson('/api/owner/membership-summary', $this->scope($this->otherProperty))->assertForbidden();
         $profile = $this->decide($id)->assertOk()->json('data.tenant_id');
         $this->assertIsInt($profile);
         $this->decide($id)->assertOk()->assertJsonPath('data.tenant_id', $profile);
@@ -133,6 +139,8 @@ class PropertyOnboardingTest extends TestCase
         $this->assertDatabaseCount('tenants', 1);
         $this->assertDatabaseHas('property_invitations', ['id' => $invite['id'], 'approvals' => 1]);
         $this->assertDatabaseCount('invoice_access_grants', 0);
+        $this->getJson('/api/owner/membership-summary', $this->scope())->assertOk()
+            ->assertJsonPath('data.pending_requests', 0)->assertJsonPath('data.active_members', 1);
 
         $this->actingAs($user);
         $this->getJson('/api/properties/join-requests')->assertOk()->assertJsonPath('data.0.status', 'approved');
@@ -208,10 +216,15 @@ class PropertyOnboardingTest extends TestCase
         $notice = ['title' => 'Lịch bảo trì cổng', 'body' => 'Cổng đóng từ 20 giờ.', 'audience' => 'members'];
         $preview = $this->postJson('/api/owner/announcements/preview', $notice, $this->scope())->assertOk()
             ->assertJsonPath('data.recipient_count', 1)->assertJsonPath('data.recipients.0.user_id', $user->id)->json('data.preview_token');
-        $this->postJson('/api/owner/announcements', $notice + [
+        $announcement = $this->postJson('/api/owner/announcements', $notice + [
             'preview_token' => $preview, 'idempotency_key' => 'members-notice-1',
-        ], $this->scope())->assertCreated();
+        ], $this->scope())->assertCreated()->json('data.id');
         $this->actingAs($user)->getJson('/api/notifications', $this->scope())->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/tenant/workspace', $this->scope())->assertOk()
+            ->assertJsonPath('data.latest_announcement.id', $announcement)
+            ->assertJsonPath('data.latest_announcement.title', $notice['title'])
+            ->assertJsonPath('data.latest_announcement.excerpt', $notice['body']);
+        $this->actingAs($waiting)->getJson('/api/tenant/workspace', $this->scope())->assertForbidden();
 
         DB::table('property_memberships')->insert([
             'property_id' => $this->otherProperty, 'user_id' => $user->id, 'status' => 'approved', 'role' => 'member',
@@ -221,7 +234,8 @@ class PropertyOnboardingTest extends TestCase
         $this->deleteJson('/api/owner/members/'.$user->id, [], $this->scope())->assertNoContent();
         $this->assertDatabaseHas('announcements', ['title' => $notice['title']]);
         $this->actingAs($user)->getJson('/api/notifications', $this->scope())->assertForbidden();
-        $this->getJson('/api/tenant/workspace', $this->scope($this->otherProperty))->assertOk();
+        $this->getJson('/api/tenant/workspace', $this->scope($this->otherProperty))->assertOk()
+            ->assertJsonPath('data.latest_announcement', null);
         $this->assertDatabaseHas('users', ['id' => $user->id, 'is_active' => true]);
     }
 
@@ -247,7 +261,12 @@ class PropertyOnboardingTest extends TestCase
         $token = $this->postJson($invoicePath.'/preview', $payload, $this->scope())->assertOk()->json('data.preview_token');
         $invoice = $this->postJson($invoicePath, $payload + ['preview_token' => $token], $this->scope())->assertCreated()->json('data.id');
 
-        $this->actingAs($member)->getJson('/api/tenant/workspace', $this->scope())->assertOk()->assertJsonPath('data.rental_status', 'current');
+        $this->actingAs($member)->getJson('/api/tenant/workspace', $this->scope())->assertOk()
+            ->assertJsonPath('data.rental_status', 'current')
+            ->assertJsonPath('data.current_room.room_number', 'A101')
+            ->assertJsonPath('data.current_room.monthly_room_rent', '2000.00')
+            ->assertJsonPath('data.current_room.moved_in_on', '2026-10-01')
+            ->assertJsonMissingPath('data.current_room.tenant_ids');
         $this->getJson('/api/tenant/invoices/'.$invoice, $this->scope())->assertOk();
         $this->actingAs($this->owner)->deleteJson('/api/owner/members/'.$member->id, [], $this->scope())->assertNoContent();
         $this->assertDatabaseHas('invoices', ['id' => $invoice]);

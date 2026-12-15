@@ -2,11 +2,12 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
+import WorkspaceIcon from '@/components/ui/WorkspaceIcon.vue'
 import { api } from '@/lib/api'
 import { useAuthStore } from '@/stores/auth'
 import type { MaintenancePhoto } from '@/types/maintenance'
 
-const props = withDefaults(defineProps<{ requestId: number; photos: MaintenancePhoto[]; audience?: 'owner' | 'tenant' }>(), { audience: 'owner' })
+const props = withDefaults(defineProps<{ requestId: number; photos: MaintenancePhoto[]; audience?: 'owner' | 'tenant'; thumbnail?: boolean }>(), { audience: 'owner' })
 const auth = useAuthStore()
 type ImageEntry = { id: number; url: string; error: string; loading: boolean }
 const entries = ref<ImageEntry[]>([]), preview = ref<ImageEntry | null>(null)
@@ -24,7 +25,7 @@ async function load() {
   clear()
   if (auth.user?.role !== props.audience || !Number.isSafeInteger(props.requestId) || props.requestId < 1) return
   const scope = sequence, account = identity()
-  const photos = props.photos.filter(photo => Number.isSafeInteger(photo.id) && photo.id > 0).slice(0, 5)
+  const photos = props.photos.filter(photo => Number.isSafeInteger(photo.id) && photo.id > 0).slice(0, props.thumbnail ? 1 : 5)
   entries.value = photos.map(photo => ({ id: photo.id, url: '', error: '', loading: true }))
   await Promise.all(photos.map(async photo => {
     const controller = new AbortController(); controllers.add(controller)
@@ -54,7 +55,12 @@ onBeforeUnmount(() => { alive = false; clear() })
 </script>
 
 <template>
-  <section class="record-card maintenance-photos">
+  <span v-if="thumbnail" class="repair-preview">
+    <img v-if="entries[0]?.url" :src="entries[0].url" alt="" />
+    <WorkspaceIcon v-else name="image" />
+    {{ photos.length }} ảnh đính kèm
+  </span>
+  <section v-else class="record-card maintenance-photos">
     <header><h2>Ảnh sự cố<span v-if="entries.length"> · {{ entries.length }}</span></h2><UiButton v-if="entries.some(entry => entry.error)" variant="ghost" @click="load">Tải lại ảnh</UiButton></header>
     <p v-if="!entries.length" class="help-text">Chưa có ảnh đính kèm.</p>
     <ul v-else class="photo-grid">
@@ -69,6 +75,9 @@ onBeforeUnmount(() => { alive = false; clear() })
 </template>
 
 <style scoped>
+.repair-preview { display: inline-flex; align-items: center; gap: 6px; color: var(--color-text-secondary); font-size: 13px; }
+.repair-preview :is(img, svg) { width: 24px; height: 24px; border-radius: 5px; object-fit: cover; }
+.repair-preview svg { padding: 4px; background: var(--color-bg); }
 .maintenance-photos > header { align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .maintenance-photos h2 { margin: 0; }
 .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(120px, 100%), 1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; }

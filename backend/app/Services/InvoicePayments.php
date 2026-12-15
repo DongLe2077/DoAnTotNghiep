@@ -15,7 +15,7 @@ class InvoicePayments
 {
     public function query(array $filters = []): Builder
     {
-        $query = Payment::query()->with('invoice.occupancy.room', 'invoice.occupancy.rentalGroup', 'correction', 'replacementFor');
+        $query = Payment::query()->with('invoice.occupancy.room', 'invoice.occupancy.rentalGroup', 'correction', 'replacementFor', 'recordedBy:id,username');
         if (($filters['status'] ?? null) === 'active') {
             $query->effective();
         } elseif (($filters['status'] ?? null) === 'voided') {

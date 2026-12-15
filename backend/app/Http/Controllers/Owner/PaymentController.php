@@ -13,8 +13,11 @@ use App\Models\Payment;
 use App\Services\InvoicePayments;
 use App\Services\InvoiceQueries;
 use App\Services\PaymentCorrections;
+use App\Services\PaymentHistorySpreadsheet;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class PaymentController extends Controller
 {
@@ -25,6 +28,17 @@ class PaymentController extends Controller
         return $this->collection($request->validated());
     }
 
+    public function export(PaymentIndexRequest $request, PaymentHistorySpreadsheet $spreadsheet): BinaryFileResponse
+    {
+        $rows = $this->orderedPayments($request->validated())->lazy();
+        $file = $spreadsheet->write($rows);
+
+        return response()->download($file, 'lich-su-thu-tien.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store',
+        ])->deleteFileAfterSend();
+    }
+
     public function forInvoice(PaymentIndexRequest $request, Invoice $invoice): AnonymousResourceCollection
     {
         return $this->collection(array_merge($request->validated(), ['invoice_id' => $invoice->id]));
@@ -32,8 +46,13 @@ class PaymentController extends Controller
 
     private function collection(array $filters): AnonymousResourceCollection
     {
-        return PaymentResource::collection($this->payments->query($filters)->orderByDesc('paid_at')->orderByDesc('id')
+        return PaymentResource::collection($this->orderedPayments($filters)
             ->paginate($filters['per_page'] ?? 15)->withQueryString());
+    }
+
+    private function orderedPayments(array $filters): Builder
+    {
+        return $this->payments->query($filters)->orderByDesc('paid_at')->orderByDesc('id');
     }
 
     public function show(Payment $payment): PaymentResource

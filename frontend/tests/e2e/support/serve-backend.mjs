@@ -15,6 +15,7 @@ const publicOrigin = mobileMode ? process.env.MOBILE_PUBLIC_ORIGIN : ''
 if (mobileMode && !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(publicOrigin || '')) throw new Error('Mobile demo requires its exact HTTPS tunnel origin.')
 const isolatedPath = resolve(frontendPath, mobileMode ? '.cache/mobile-https' : presentationMode ? '.cache/presentation' : '.cache/e2e')
 const demoMode = process.env.E2E_DEMO === '1'
+const propertyDemo = demoMode && !presentationMode && process.env.E2E_DEMO_PROPERTY_WORKSPACE === '1'
 let runId = randomBytes(8).toString('hex')
 if (demoMode) {
   mkdirSync(isolatedPath, { recursive: true })
@@ -68,6 +69,7 @@ const env = {
   LARAVEL_STORAGE_PATH: storagePath,
   E2E_ISOLATED_PATH: isolatedPath,
   E2E_RUN_ID: runId,
+  ...(propertyDemo ? { PROPERTY_TENANCY_ENABLED: 'true' } : {}),
   DB_CONNECTION: 'sqlite',
   DB_DATABASE: resolve(isolatedPath, demoMode ? 'owner-demo.sqlite' : 'auth.sqlite'),
   DB_URL: '',
@@ -99,7 +101,7 @@ if (mobileMode) scripts.push('prepare-mobile.php')
 for (const script of scripts) {
   const prepared = spawnSync(php, [resolve(supportPath, script)], {
     cwd: backendPath,
-    env: mobileMode ? { ...env, PROPERTY_TENANCY_ENABLED: 'false' } : env,
+    env: mobileMode || propertyDemo ? { ...env, PROPERTY_TENANCY_ENABLED: 'false' } : env,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,

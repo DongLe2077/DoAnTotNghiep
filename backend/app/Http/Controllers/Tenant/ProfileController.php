@@ -8,6 +8,8 @@ use App\Http\Requests\Tenant\UpdateProfileRequest;
 use App\Http\Resources\AuthUserResource;
 use App\Http\Resources\MyStayResource;
 use App\Models\Tenant;
+use App\Models\TenantStay;
+use App\Services\RentalPropertyProfile;
 use App\Services\TenantPortal;
 use App\Services\TenantRegistry;
 use Illuminate\Http\JsonResponse;
@@ -34,15 +36,20 @@ class ProfileController extends Controller
     public function currentStay(Request $request): JsonResponse
     {
         $stay = $this->portal->currentStay($request->user('web'));
+        $stay?->setRelation('portalProperty', app(RentalPropertyProfile::class)->current());
 
         return response()->json(['data' => $stay === null ? null : new MyStayResource($stay)]);
     }
 
     public function stays(StayIndexRequest $request): AnonymousResourceCollection
     {
-        return MyStayResource::collection($this->portal->stays($request->user('web'))
+        $property = app(RentalPropertyProfile::class)->current();
+        $stays = $this->portal->stays($request->user('web'))
             ->orderByDesc('moved_in_at')->orderByDesc('id')
-            ->paginate($request->validated('per_page', 15))->withQueryString());
+            ->paginate($request->validated('per_page', 15))->withQueryString()
+            ->through(fn (TenantStay $stay) => $stay->setRelation('portalProperty', $property));
+
+        return MyStayResource::collection($stays);
     }
 
     private function profileResponse(Request $request, Tenant $tenant): JsonResponse

@@ -13,6 +13,8 @@ use App\Services\InvoiceControls;
 use App\Services\InvoicePayos;
 use App\Services\InvoiceQueries;
 use App\Services\PayosGateway;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -24,8 +26,36 @@ class InvoiceController extends Controller
     {
         $filters = $request->validated();
 
-        return InvoiceResource::collection($this->queries->query($filters)->orderByDesc('invoices.billing_month')->orderByDesc('invoices.id')
+        return InvoiceResource::collection($this->queries->query($filters)
+            ->with('representativeAssignment.tenantStay.tenant')
+            ->withMax(['payments as latest_paid_at' => fn ($payments) => $payments->effective()], 'paid_at')
+            ->orderByDesc('invoices.billing_month')->orderByDesc('invoices.id')
             ->paginate($filters['per_page'] ?? 15)->withQueryString());
+    }
+
+    public function summary(InvoiceIndexRequest $request): JsonResponse
+    {
+        $today = now()->toDateString();
+        $buckets = $this->queries->query($request->validated())->toBase()->select([])
+            ->selectRaw("CASE
+                WHEN balances.payment_status = 'paid' THEN 'paid'
+                WHEN invoices.due_date < ? THEN 'overdue'
+                ELSE 'open' END AS bucket", [$today])
+            ->selectRaw("COUNT(*) AS invoice_count,
+                SUM(CASE WHEN balances.payment_status = 'paid' THEN balances.paid_amount ELSE balances.outstanding_amount END) AS amount")
+            ->whereIn('balances.payment_status', ['paid', 'unpaid', 'partially_paid'])
+            ->groupBy('bucket')->get()->keyBy('bucket');
+
+        $summary = [];
+        foreach (['paid', 'open', 'overdue'] as $key) {
+            $row = $buckets->get($key);
+            $summary[$key] = [
+                'count' => (int) ($row->invoice_count ?? 0),
+                'amount' => (string) BigDecimal::of((string) ($row->amount ?? 0))->toScale(2, RoundingMode::HALF_UP),
+            ];
+        }
+
+        return response()->json(['data' => $summary]);
     }
 
     public function show(Invoice $invoice): InvoiceResource

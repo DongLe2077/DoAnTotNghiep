@@ -55,6 +55,27 @@ class PdfDocumentTest extends TestCase
         $this->assertGreaterThan(10000, strlen($bytes));
     }
 
+    public function test_profile_preview_uses_validated_draft_and_does_not_issue_an_invoice_or_save_settings(): void
+    {
+        $profile = $this->profile();
+        $draft = ['name' => 'Tên đang chỉnh sửa', 'address' => 'Đường mẫu tại Huế', 'contact_name' => null,
+            'phone' => null, 'email' => null, 'bank_name' => null, 'bank_account_number' => null,
+            'bank_account_name' => null, 'notes' => null, 'version_token' => str_repeat('a', 64)];
+        $url = '/api/owner/property/pdf-preview';
+        $response = $this->postJson($url, $draft)->assertOk()->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Disposition', 'attachment; filename="hoa-don-mau.pdf"');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->postJson($url.'?format=html', array_replace($draft, ['notes' => '<script>unsafe</script>']))
+            ->assertOk()->assertHeader('Content-Type', 'text/html; charset=UTF-8')
+            ->assertSee('BẢN XEM TRƯỚC')->assertSee($draft['name'])->assertSee('<script>unsafe</script>')
+            ->assertDontSee('<script>unsafe</script>', false);
+        $this->assertDatabaseCount('invoices', 0);
+        $this->assertDatabaseHas('rental_properties', ['id' => $profile->id, 'name' => $profile->name]);
+        $this->postJson($url, array_replace($draft, ['address' => '']))->assertUnprocessable()->assertJsonValidationErrors('address');
+        $this->actingAs(User::factory()->create(['role' => 'tenant']), 'web')->postJson($url, $draft)->assertForbidden();
+    }
+
     public function test_one_time_charge_pdf_keeps_the_original_amount_and_shows_rounding(): void
     {
         [$invoice, $tenant] = $this->invoice();

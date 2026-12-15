@@ -1,0 +1,345 @@
+.market-page {
+  --color-bg: #f7f8fc;
+  --color-text: #152135;
+  --color-text-secondary: #546276;
+  --color-primary: #1b47bd;
+  --color-action: #2454d7;
+  --color-action-hover: #1742bc;
+  --color-primary-soft: #edf2ff;
+  --market-line: #e1e6f0;
+  --market-shadow: 0 2px 8px rgb(28 45 78 / 5%);
+  min-height: 100dvh;
+}
+
+.market-width {
+  width: min(100% - 36px, 1400px);
+  margin-inline: auto;
+}
+
+.market-hero { border-bottom: 1px solid #e1e9f7; background: linear-gradient(114deg, #f1f5fe, #e8f0ff 70%, #e2edfd); }
+.market-hero-inner { position: relative; padding-block: 31px 34px; text-align: center; }
+.market-hero h1 {
+  margin: 0;
+  color: #101d32;
+  font-size: clamp(26px, 3vw, 38px);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -.04em;
+}
+.market-hero p { margin: 8px 0 0; color: var(--color-text-secondary); font-size: 14px; }
+.market-quick-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto;
+  align-items: center;
+  width: min(100%, 640px);
+  margin: 22px auto 0;
+  padding: 5px;
+  border: 1px solid #dfe7f7;
+  border-radius: 10px;
+  background: var(--color-surface);
+  box-shadow: 0 7px 20px rgb(37 62 114 / 11%);
+  text-align: start;
+}
+.market-quick-area, .market-quick-price { display: flex; align-items: center; gap: 8px; min-width: 0; padding-inline: 10px; font-size: 13px; }
+.market-quick-area { border-right: 1px solid var(--market-line); }
+.market-quick-area svg, .market-quick-price svg { color: var(--color-text-secondary); }
+.market-quick-area input { width: 100%; min-height: 36px; border: 0; background: transparent; color: var(--color-text); font: inherit; }
+.market-quick-price { min-height: 36px; border: 0; background: transparent; color: var(--color-text); text-align: start; overflow-wrap: anywhere; }
+.market-quick-price:hover { color: var(--color-primary); }
+.market-quick-search .ui-button { min-height: 38px; padding: 7px 12px; font-size: 12px; white-space: nowrap; }
+
+.market-map-preview {
+  position: absolute;
+  isolation: isolate;
+  inset: 50% 0 auto auto;
+  width: clamp(146px, 15vw, 215px);
+  height: 126px;
+  transform: translateY(-50%);
+  overflow: hidden;
+  border: 4px solid #fff;
+  border-radius: 13px;
+  background: #e7edf0;
+  box-shadow: 0 6px 20px rgb(37 62 114 / 13%);
+}
+.market-map-preview:hover { border-color: var(--color-primary-soft); }
+.market-map-open {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 20px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.market-map-open:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -3px; }
+.market-map-expand {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: #25334b;
+  background: #fff;
+}
+
+.market-body { display: grid; grid-template-columns: minmax(230px, 258px) minmax(0, 1fr); align-items: start; gap: 20px; padding-block: 24px 36px; }
+.market-filters, .room-card {
+  overflow: hidden;
+  border: 1px solid var(--market-line);
+  border-radius: 11px;
+  background: var(--color-surface);
+  box-shadow: var(--market-shadow);
+}
+.market-filter-header { display: flex; justify-content: space-between; align-items: center; gap: 4px; padding-inline: 13px; min-height: 45px; }
+.market-filter-toggle, .market-reset { min-height: 38px; border: 0; padding: 4px 2px; background: transparent; color: var(--color-text); }
+.market-filter-toggle { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 700; }
+.market-reset { color: var(--color-primary); font-size: 12px; }
+.market-reset:not(:disabled):hover { text-decoration: underline; }
+.market-reset:disabled { color: var(--color-text-secondary); opacity: .7; }
+.market-filter { display: grid; gap: 15px; padding: 13px; border-top: 1px solid var(--market-line); }
+.market-field { display: grid; min-width: 0; gap: 6px; margin: 0; padding: 0; border: 0; }
+.market-field > :is(label, legend) { margin: 0; padding: 0; color: var(--color-text); font-size: 12px; font-weight: 700; }
+.market-field legend { margin-bottom: 4px; }
+.market-input-icon { position: relative; }
+.market-input-icon svg { position: absolute; top: 50%; left: 9px; transform: translateY(-50%); pointer-events: none; color: var(--color-text-secondary); }
+.market-filter .ui-input, .market-stepper {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  border: 1px solid #cfd7e5;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.market-filter .ui-input { padding: 6px 9px; color: var(--color-text); }
+.market-input-icon .ui-input { padding-left: 31px; }
+.market-price-caption { margin: 0; color: var(--color-text-secondary); font-size: 12px; }
+.market-price-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.market-range { position: relative; height: 20px; margin-inline: 5px; }
+.market-range::before {
+  position: absolute;
+  inset: 8px 0 auto;
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #e2e8f3 var(--range-start), #2454d7 var(--range-start) var(--range-end), #e2e8f3 var(--range-end));
+  content: '';
+}
+.market-range input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.market-range input:focus { z-index: 1; }
+.market-range input::-webkit-slider-thumb {
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border: 1px solid #9badcf;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(20 42 83 / 18%);
+  pointer-events: auto;
+  cursor: ew-resize;
+}
+.market-range input::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 1px solid #9badcf;
+  border-radius: 50%;
+  background: #fff;
+  pointer-events: auto;
+  cursor: ew-resize;
+}
+.market-stepper { display: flex; align-items: stretch; }
+.market-stepper input { flex: 1; min-width: 0; padding: 3px 9px; border: 0; border-radius: 7px; color: var(--color-text); background: transparent; font: inherit; appearance: textfield; }
+.market-stepper input::-webkit-inner-spin-button { appearance: none; }
+.market-stepper button { min-width: 34px; border: 0; background: transparent; color: var(--color-text); font-size: 16px; }
+.market-stepper button:not(:disabled):hover { background: var(--color-primary-soft); }
+.market-stepper button:disabled { opacity: .4; }
+.market-amenities { display: flex; flex-wrap: wrap; gap: 6px; }
+.market-amenities label { position: relative; cursor: pointer; }
+.market-amenities input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.market-amenities span { display: block; padding: 4px 7px; border: 1px solid #dae2ee; border-radius: 99px; color: var(--color-text-secondary); font-size: 11px; }
+.market-amenities input:checked + span { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-soft); font-weight: 600; }
+.market-amenities input:focus-visible + span { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.market-filter > .ui-button { min-height: 39px; padding: 7px 12px; font-size: 13px; }
+
+.market-results { min-width: 0; }
+.market-results-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.market-results-header h2 { margin: 0; color: #152135; font-size: clamp(20px, 2vw, 24px); line-height: 1.25; letter-spacing: -.025em; }
+.market-results-header p { margin: 5px 0 0; color: var(--color-text-secondary); font-size: 12px; }
+.market-view-switch { display: flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--market-line); border-radius: 8px; background: #edf1f8; }
+.market-view-switch button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 3px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--color-text-secondary); font-size: 12px; }
+.market-view-switch button[aria-pressed='true'] { border-color: #dfe5ef; color: var(--color-text); background: var(--color-surface); box-shadow: var(--market-shadow); }
+.market-view-switch button:hover { color: var(--color-primary); }
+.market-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.room-card { display: flex; flex-direction: column; min-width: 0; }
+.room-card-media { display: block; position: relative; isolation: isolate; aspect-ratio: 5 / 3; overflow: hidden; background: #e9effb; }
+.room-card-media:focus-visible { outline-offset: -3px; }
+.room-card-media img, .room-card-placeholder { display: block; width: 100%; height: 100%; object-fit: cover; }
+.room-card-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #546783; background: linear-gradient(135deg, #edf3ff, #dfe9fa); font-size: 12px; }
+.room-card-placeholder svg { width: 33px; height: 33px; }
+.room-card-badges { position: absolute; top: 11px; left: 11px; display: flex; flex-wrap: wrap; gap: 5px; }
+.room-badge { padding: 4px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; }
+.room-badge--spots { color: #fff; background: #2454c8; }
+.room-badge--type { color: #22614f; background: #daf3e9; }
+.room-card-content { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 13px; }
+.room-card-info { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--color-text); text-decoration: none; border-radius: 5px; }
+.room-card-info:hover h3 { color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
+.room-card-content h3 { min-width: 0; margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.room-card-content h3 span { font-weight: 600; }
+.room-card-location, .room-card-specs { min-width: 0; margin: 0; color: var(--color-text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.room-card-location { display: flex; align-items: flex-start; gap: 4px; }
+.room-card-specs { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.market-price { margin: auto 0 0; padding-top: 5px; color: #1947a9; font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
+.market-price small { color: var(--color-text-secondary); font-size: 12px; font-weight: 500; }
+.room-card-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 7px; }
+.market-outline, .market-book {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border: 1px solid var(--market-line);
+  border-radius: 7px;
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  text-align: center;
+}
+.market-outline:hover { border-color: #abbdec; background: var(--color-primary-soft); }
+.market-book { border-color: var(--color-action); background: var(--color-action); color: #fff; }
+.market-book:hover { background: var(--color-action-hover); }
+.market-show-all { margin-top: 16px; }
+.market-map-areas { display: grid; gap: 10px; }
+.market-map-results { height: clamp(300px, 54vh, 510px); overflow: hidden; border: 1px solid var(--market-line); border-radius: 12px; }
+.market-map-areas p { margin: 0; color: var(--color-text-secondary); }
+.market-map-message { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.market-page:not(.market-page--browse) > :is(.room-detail-heading, .market-detail, .ui-page-state) {
+  width: min(100% - 36px, 1180px);
+  margin-inline: auto;
+}
+.room-detail-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; padding-block: 26px 20px; }
+.room-detail-heading-main { min-width: 0; }
+.room-detail-kicker { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--color-primary); font-size: 11px; font-weight: 750; letter-spacing: .065em; }
+.room-detail-kicker svg { width: 15px; height: 15px; }
+.room-detail-heading h1 { margin: 5px 0 7px; color: #152135; font-size: clamp(25px, 3vw, 36px); font-weight: 750; line-height: 1.2; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.room-detail-heading p { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--color-text-secondary); font-size: 14px; overflow-wrap: anywhere; }
+.room-detail-heading p svg { margin-top: 3px; }
+.room-detail-status { display: inline-flex; align-items: center; flex-shrink: 0; gap: 7px; border-radius: 99px; padding: 7px 12px; background: #def5e9; color: #17664d; font-size: 12px; font-weight: 700; }
+.status-dot { width: 7px; height: 7px; background: #218564; border-radius: 50%; }
+.market-detail { display: grid; grid-template-areas: 'booking' 'gallery' 'info'; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; padding-bottom: 36px; }
+.room-detail-card { min-width: 0; border: 1px solid var(--market-line); border-radius: 14px; background: var(--color-surface); box-shadow: var(--market-shadow); }
+.room-detail-card h2 { margin: 0; color: #152135; font-size: 19px; font-weight: 700; letter-spacing: -.02em; }
+.request-card { grid-area: booking; padding: 22px; }
+.room-booking-label { margin: 0 0 4px; color: var(--color-text-secondary); font-size: 11px; font-weight: 750; letter-spacing: .085em; }
+.room-detail-price { margin: 0; color: #2454d7; font-size: clamp(24px, 3vw, 34px); font-weight: 750; line-height: 1.3; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.room-detail-price small { display: inline-block; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--color-text-secondary); }
+.room-booking-facts { display: flex; gap: 8px 16px; flex-wrap: wrap; margin: 16px 0; color: var(--color-text-secondary); font-size: 13px; }
+.room-booking-facts span { display: inline-flex; align-items: center; gap: 4px; }
+.room-booking-facts svg { color: var(--color-primary); }
+.room-booking-facts strong { color: var(--color-text); }
+.room-booking-actions { display: grid; gap: 9px; }
+.room-booking-actions .ui-button { width: 100%; min-height: 48px; }
+.room-booking-actions [aria-pressed='true'] { box-shadow: 0 0 0 2px #afc4ff; }
+.room-booking-note { display: flex; align-items: flex-start; gap: 7px; margin: 16px 0 0; color: var(--color-text-secondary); font-size: 12px; }
+.room-booking-note svg { margin-top: 2px; color: #218564; }
+.request-card form { display: grid; gap: 13px; border-top: 1px solid var(--market-line); padding-top: 18px; margin-top: 18px; }
+.request-card form h2 { scroll-margin-top: 120px; }
+.request-card form .help-text { margin: 0; }
+.request-card label { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
+.request-card input, .request-card textarea { width: 100%; min-width: 0; }
+.room-gallery { grid-area: gallery; overflow: hidden; padding: 8px; }
+.room-gallery-stage { position: relative; overflow: hidden; isolation: isolate; display: grid; place-items: center; min-height: 160px; aspect-ratio: 16 / 9; border-radius: 9px; background: #e8eef7; }
+.room-gallery-image-button { width: 100%; height: 100%; padding: 0; border: 0; color: white; background: #e8eef7; cursor: zoom-in; }
+.room-gallery-image-button:focus-visible { outline-offset: -4px; }
+.room-gallery-image-button img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.room-gallery-placeholder { display: grid; justify-items: center; gap: 8px; color: #546783; font-size: 14px; }
+.room-gallery-placeholder svg { width: 40px; height: 40px; }
+.room-gallery-count, .room-gallery-expand, .room-gallery-illustration { position: absolute; display: flex; align-items: center; gap: 5px; background: rgb(12 26 46 / 83%); color: #fff; border-radius: 7px; padding: 6px 10px; font-size: 12px; font-weight: 650; }
+.room-gallery-count { left: 12px; bottom: 12px; pointer-events: none; }
+.room-gallery-expand { right: 12px; bottom: 12px; }
+.room-gallery-illustration { top: 12px; left: 12px; }
+.room-gallery-navigation { position: absolute; inset: 50% 10px auto; display: flex; justify-content: space-between; transform: translateY(-50%); pointer-events: none; }
+.room-gallery-navigation button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid #d7e0f1; border-radius: 50%; color: #152135; background: rgb(255 255 255 / 94%); box-shadow: 0 2px 8px #18294026; pointer-events: auto; }
+.room-gallery-navigation button:hover { background: #edf2ff; color: #2454d7; }
+.room-gallery-navigation svg { width: 20px; height: 20px; }
+.gallery-arrow-back { transform: rotate(180deg); }
+.room-gallery-thumbs { display: flex; gap: 8px; padding-top: 8px; }
+.room-gallery-thumbs button { display: grid; place-items: center; width: min(120px, calc((100% - 16px) / 3)); aspect-ratio: 5 / 3; overflow: hidden; padding: 2px; border: 2px solid transparent; border-radius: 8px; background: #edf2ff; color: #546783; }
+.room-gallery-thumbs button:hover, .room-gallery-thumbs button[aria-pressed='true'] { border-color: #2454d7; }
+.room-gallery-thumbs img { display: block; width: 100%; height: 100%; border-radius: 4px; object-fit: cover; }
+.room-gallery :deep(.room-gallery-dialog) { width: min(960px, calc(100% - 24px)); }
+.room-gallery-full img { display: block; width: 100%; max-height: 66dvh; object-fit: contain; border-radius: 8px; background: #edf2ff; }
+.room-gallery-caption { text-align: center; color: var(--color-text-secondary); font-size: 12px; }
+.room-gallery-full-controls { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 13px; }
+.room-detail-info { grid-area: info; padding: 22px; }
+.room-detail-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0 0; }
+.room-detail-facts > div { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 12px; border: 1px solid #e3eaf8; border-radius: 9px; background: #f5f8ff; }
+.room-detail-facts svg { width: 22px; height: 22px; color: #2454d7; }
+.room-detail-facts dt { color: var(--color-text-secondary); font-size: 12px; }
+.room-detail-facts dd { margin: 2px 0 0; color: var(--color-text); font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.room-detail-section { border-top: 1px solid var(--market-line); padding-top: 18px; margin-top: 18px; }
+.room-detail-section p { margin: 9px 0 0; font-size: 14px; line-height: 1.7; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.room-description, .room-fee-note p { white-space: pre-wrap; }
+.room-detail-amenities { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 12px 0 0; list-style: none; }
+.room-detail-amenities li { display: flex; align-items: center; gap: 6px; padding: 7px 11px; border: 1px solid #dce7fb; border-radius: 8px; color: #314866; background: #f4f7fd; font-size: 13px; overflow-wrap: anywhere; }
+.room-detail-amenities svg { color: #218564; }
+.room-fee-note { display: flex; align-items: flex-start; gap: 8px; border: 1px solid #e4eaf6; border-radius: 9px; padding: 12px; margin-top: 10px; background: #f5f8ff; }
+.room-fee-note svg { margin-top: 3px; color: #2454d7; }
+.room-fee-note p { margin: 0; color: var(--color-text); }
+@media (min-width: 850px) {
+  .market-detail { grid-template-areas: 'gallery booking' 'info booking'; grid-template-columns: minmax(0, 1.8fr) minmax(300px, 1fr); gap: 18px; }
+  .request-card:not(.request-card--open) { position: sticky; top: 102px; }
+  .room-detail-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 849px) {
+  .room-detail-heading { align-items: flex-start; flex-direction: column; gap: 10px; padding-block: 18px 12px; }
+  .request-card, .room-detail-info { padding: 16px; }
+  .room-booking-facts { margin-block: 10px; }
+  .room-booking-note { margin-top: 10px; }
+  .room-booking-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .room-booking-actions .ui-button { padding-inline: 6px; font-size: 13px; }
+  .room-booking-actions svg { width: 15px; height: 15px; }
+}
+@media (max-width: 520px) {
+  .market-page:not(.market-page--browse) > :is(.room-detail-heading, .market-detail, .ui-page-state) { width: calc(100% - 24px); }
+  .room-detail-heading p { font-size: 12px; }
+  .room-detail-heading h1 { font-size: 25px; }
+  .room-gallery-navigation button { width: 40px; height: 40px; }
+  .room-gallery-expand { font-size: 11px; }
+  .room-detail-facts > div { padding: 9px; }
+}
+@media (max-width: 1160px) {
+  .market-map-preview { width: 142px; height: 108px; }
+  .market-quick-search { width: min(100%, 565px); }
+}
+@media (max-width: 1050px) {
+  .market-map-preview { display: none; }
+  .market-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .market-body { grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: 16px; }
+  .market-hero-inner { padding-block: 22px 24px; }
+  .market-filter .ui-input, .market-stepper { min-height: 44px; }
+}
+@media (max-width: 520px) {
+  .market-width { width: calc(100% - 24px); }
+  .market-view-switch button { min-height: 44px; }
+  .market-hero p { font-size: 13px; }
+  .market-quick-search { grid-template-columns: minmax(0, 1fr) auto; margin-top: 14px; }
+  .market-quick-area { grid-column: 1 / -1; border-right: 0; border-bottom: 1px solid var(--market-line); }
+  .market-quick-search .ui-button, .market-quick-price { min-height: 44px; }
+  .market-quick-search .ui-button { margin-top: 3px; }
+  .market-grid { grid-template-columns: minmax(0, 1fr); }
+  .market-outline, .market-book { min-height: 44px; }
+}

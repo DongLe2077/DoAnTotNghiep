@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Services\Tenancy\PropertyDatabase;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Builder;
@@ -72,9 +73,22 @@ class InvoiceReports
         return $this->outstanding($filters)->toBase()->select([])
             ->join('occupancies as reporting_occupancies', 'reporting_occupancies.id', '=', 'invoices.occupancy_id')
             ->join($table.' as reporting_groups', 'reporting_groups.id', '=', 'reporting_occupancies.'.$foreignKey)
+            ->leftJoin('representative_assignments as issued_reps', function ($join) {
+                $join->on('issued_reps.id', '=', 'invoices.representative_assignment_id')
+                    ->on('issued_reps.occupancy_id', '=', 'invoices.occupancy_id');
+            })
+            ->leftJoin('tenant_stays as issued_stays', function ($join) {
+                $join->on('issued_stays.id', '=', 'issued_reps.tenant_stay_id')
+                    ->on('issued_stays.occupancy_id', '=', 'invoices.occupancy_id');
+            })
+            ->leftJoinSub(PropertyDatabase::table('tenants')->select('id', 'full_name'), 'issued_tenants', 'issued_tenants.id', '=', 'issued_stays.tenant_id')
             ->selectRaw('reporting_groups.id AS group_id, reporting_groups.'.$label.' AS group_label,
                 COUNT(*) AS invoice_count, SUM(balances.total_amount) AS total_amount,
-                SUM(balances.paid_amount) AS paid_amount, SUM(balances.outstanding_amount) AS outstanding_amount')
+                SUM(balances.paid_amount) AS paid_amount, SUM(balances.outstanding_amount) AS outstanding_amount,
+                MIN(invoices.due_date) AS earliest_due_date,
+                MIN(invoices.billing_month) AS first_billing_month, MAX(invoices.billing_month) AS last_billing_month,
+                CASE WHEN COUNT(issued_tenants.id) = COUNT(*) AND COUNT(DISTINCT issued_tenants.id) = 1
+                    THEN MIN(issued_tenants.full_name) ELSE NULL END AS representative_name')
             ->groupBy('reporting_groups.id', 'reporting_groups.'.$label);
     }
 

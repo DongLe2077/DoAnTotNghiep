@@ -56,22 +56,67 @@ class RoomRequests
 
     public function forUser(User $user): array
     {
-        return RoomListings::page($this->query()->where('q.user_id', $user->id)->latest('q.id')->paginate(12), $this->data(...));
+        $rows = $this->query()
+            ->join('rental_properties as property', 'property.id', '=', 'q.property_id')
+            ->leftJoin('rooms as room', fn ($join) => $join->on('room.id', '=', 'l.room_id')->on('room.property_id', '=', 'q.property_id'))
+            ->addSelect(['room.room_number', 'property.name as property_name', 'property.phone as owner_phone', 'l.area'])
+            ->where('q.user_id', $user->id)->latest('q.id')->paginate(12);
+
+        return RoomListings::page($rows, fn (stdClass $row) => $this->data($row) + [
+            'room_number' => $row->room_number,
+            'property_name' => $row->property_name,
+            'area' => $row->area,
+            'owner_phone' => in_array($row->status, ['confirmed', 'proposed', 'viewed', 'discussing', 'accepted'], true)
+                ? $row->owner_phone : null,
+        ]);
+    }
+
+    public function createOwnerViewing(User $owner, int $propertyId, array $data): array
+    {
+        return $this->transaction($propertyId, function () use ($owner, $propertyId, $data) {
+            app(PropertyAccess::class)->owner($owner, $propertyId);
+            $listingId = (int) $data['listing_id'];
+            $this->listings->availableUnderLock($this->lockListing($propertyId, $listingId), (int) $data['people']);
+            $key = $listingId.':guest:'.substr(hash('sha256', $data['contact_phone']), 0, 24);
+            abort_if(DB::table('room_requests')->where('open_key', $key)->exists(), 409, 'Khách này đã có lịch đang xử lý cho tin phòng.');
+
+            $id = DB::table('room_requests')->insertGetId($data + [
+                'property_id' => $propertyId, 'user_id' => null, 'handled_by' => $owner->id,
+                'kind' => 'viewing', 'status' => 'confirmed', 'open_key' => $key, 'appointment_at' => $data['preferred_at'],
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $this->recordEvent($id, $owner->id, 'confirmed', $data['preferred_at']);
+
+            return $this->data($this->query()->where('q.id', $id)->first());
+        });
     }
 
     public function forOwner(int $propertyId, array $filters): array
     {
         $query = $this->query()
+            ->join('rental_properties as property', 'property.id', '=', 'q.property_id')
             ->leftJoin('tenants as profile', fn ($join) => $join->on('profile.id', '=', 'm.tenant_id')
                 ->on('profile.property_id', '=', 'q.property_id'))
             ->leftJoin('rooms as room', fn ($join) => $join->on('room.id', '=', 'l.room_id')->on('room.property_id', '=', 'q.property_id'))
-            ->addSelect(['room.room_number', 'profile.full_name as tenant_name', 'profile.phone_number as tenant_phone'])
+            ->addSelect(['room.room_number', 'profile.full_name as tenant_name', 'profile.phone_number as tenant_phone',
+                'property.name as property_name', 'l.area'])
             ->where('q.property_id', $propertyId)
             ->when(isset($filters['request_id']), fn ($query) => $query->where('q.id', $filters['request_id']));
         foreach (['kind', 'status'] as $field) {
             if (isset($filters[$field])) {
                 $query->where('q.'.$field, $filters[$field]);
             }
+        }
+        if (($filters['q'] ?? '') !== '') {
+            $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $filters['q']).'%';
+            $query->where(fn (Builder $match) => $match->whereRaw("l.title LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("room.room_number LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("q.contact_name LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("q.contact_phone LIKE ? ESCAPE '!'", [$pattern]));
+        }
+        if (($filters['sort'] ?? null) === 'upcoming' && ($filters['kind'] ?? null) === 'viewing') {
+            $query->orderByRaw("CASE WHEN q.status = 'confirmed' AND q.appointment_at >= ? THEN 0 ELSE 1 END", [now()->startOfDay()->toDateTimeString()])
+                ->orderByRaw("CASE WHEN q.status = 'confirmed' AND q.appointment_at >= ? THEN q.appointment_at END", [now()->startOfDay()->toDateTimeString()]);
         }
 
         $rows = $query->latest('q.id')->paginate(12);
@@ -84,19 +129,40 @@ class RoomRequests
             'tenant_id' => $row->tenant_id === null ? null : (int) $row->tenant_id,
             'tenant_name' => $row->tenant_name,
             'room_number' => $row->room_number,
+            'property_name' => $row->property_name,
+            'area' => $row->area,
+            'guest_appointment' => $row->user_id === null,
             'tenant_phone' => $row->tenant_phone,
             'profile_candidates' => $needsProfile($row)
                 ? $this->profiles->candidates($directory, (int) $row->user_id, $row->contact_name, $row->contact_phone) : [],
             'is_member' => $row->membership_status === 'approved' && $row->membership_revoked_at === null,
-        ]);
+        ]) + ['summary' => $this->ownerSummary($propertyId)];
     }
 
-    public function userAction(User $user, int $id, string $action): array
+    private function ownerSummary(int $propertyId): array
+    {
+        $today = now()->startOfDay();
+        $tomorrow = $today->copy()->addDay();
+        $appointments = DB::table('room_requests')->where('property_id', $propertyId)
+            ->where('kind', 'viewing')->where('status', 'confirmed')
+            ->where('appointment_at', '>=', $today)
+            ->where('appointment_at', '<', $tomorrow->copy()->addDay())
+            ->selectRaw('SUM(CASE WHEN appointment_at < ? THEN 1 ELSE 0 END) AS today_count, COUNT(*) AS total_count', [$tomorrow->toDateTimeString()])
+            ->first();
+
+        return [
+            'today' => (int) $appointments->today_count,
+            'tomorrow' => (int) $appointments->total_count - (int) $appointments->today_count,
+            'new_rent' => DB::table('room_requests')->where('property_id', $propertyId)->where('kind', 'rent')->where('status', 'new')->count(),
+        ];
+    }
+
+    public function userAction(User $user, int $id, string $action, ?string $preferredAt = null): array
     {
         $propertyId = (int) DB::table('room_requests')->where('id', $id)->where('user_id', $user->id)->value('property_id');
         abort_unless($propertyId, 404);
 
-        return $this->transaction($propertyId, function () use ($user, $id, $action, $propertyId) {
+        return $this->transaction($propertyId, function () use ($user, $id, $action, $propertyId, $preferredAt) {
             $row = $this->lockRequest($propertyId, $id);
             abort_unless((int) $row->user_id === $user->id, 404);
             if ($action === 'accept_time') {
@@ -104,6 +170,14 @@ class RoomRequests
                 abort_unless($row->appointment_at > now()->toDateTimeString(), 409, 'Giờ đề xuất đã qua.');
                 $this->listings->availableUnderLock($this->lockListing($propertyId, (int) $row->listing_id), (int) $row->people);
                 $this->update($row, $user->id, 'confirmed');
+            } elseif ($action === 'reschedule') {
+                abort_unless($row->kind === 'viewing' && $row->open_key !== null, 409, 'Lịch xem đã kết thúc hoặc không hỗ trợ đổi giờ.');
+                abort_unless($preferredAt !== null && $preferredAt > now()->toDateTimeString(), 422, 'Hãy chọn ngày giờ trong tương lai.');
+                abort_if($preferredAt === ($row->appointment_at ?? $row->preferred_at), 422, 'Hãy chọn giờ khác với lịch hiện tại.');
+                $this->listings->availableUnderLock($this->lockListing($propertyId, (int) $row->listing_id), (int) $row->people);
+                $this->update($row, $user->id, 'pending', [
+                    'preferred_at' => $preferredAt, 'appointment_at' => null, 'owner_note' => null,
+                ]);
             } else {
                 abort_unless($row->open_key !== null, 409, 'Yêu cầu đã kết thúc.');
                 $this->update($row, $user->id, $row->kind === 'viewing' ? 'cancelled' : 'withdrawn');
@@ -126,6 +200,9 @@ class RoomRequests
                     abort_unless($appointment && $appointment > now()->toDateTimeString(), 422, 'Hãy chọn ngày giờ xem trong tương lai.');
                     $this->listings->availableUnderLock($this->lockListing($propertyId, (int) $row->listing_id), (int) $row->people);
                     $extra['appointment_at'] = $appointment;
+                    if ($row->user_id === null) {
+                        $status = 'confirmed';
+                    }
                 }
                 if (in_array($action, ['viewed', 'no_show'], true)) {
                     abort_unless($row->appointment_at && $row->appointment_at <= now()->toDateTimeString(), 409, 'Chỉ ghi kết quả sau giờ hẹn.');
@@ -268,8 +345,10 @@ class RoomRequests
         DB::table('room_requests')->where('id', $row->id)->update($extra + [
             'status' => $status, 'open_key' => $active ? $row->open_key : null, 'updated_at' => now(),
         ]);
-        app(\App\Services\LiveUpdates::class)->user((int) $row->user_id);
-        $this->recordEvent((int) $row->id, $actorId, $status, $extra['appointment_at'] ?? $row->appointment_at);
+        if ($row->user_id !== null) {
+            app(\App\Services\LiveUpdates::class)->user((int) $row->user_id);
+        }
+        $this->recordEvent((int) $row->id, $actorId, $status, $extra['preferred_at'] ?? $extra['appointment_at'] ?? $row->appointment_at);
     }
 
     private function recordEvent(int $requestId, int $actorId, string $status, ?string $appointment = null): void

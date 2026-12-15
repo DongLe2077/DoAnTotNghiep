@@ -6,9 +6,11 @@ export interface MyProfile { id: number; full_name: string; phone_number: string
 export interface MyStay {
   id: number; occupancy_id: number; moved_in_at: string; moved_out_at: string | null; is_active: boolean
   is_current_representative: boolean; can_submit_maintenance: boolean
-  room: { id: number; room_number: string; capacity: number; operational_status: 'available' | 'maintenance' }
+  room: { id: number; room_number: string; area_label?: string | null; capacity: number; operational_status: 'available' | 'maintenance' }
   group: { id: number; group_code: string }; occupancy_started_at: string; occupancy_ended_at: string | null
-  monthly_room_rent: string; services?: ServicePeriod[]
+  monthly_room_rent: string; services?: (ServicePeriod & { latest_meter_value?: string | null })[]
+  property?: { name: string; address: string | null; contact_name: string | null; phone: string | null } | null
+  duration?: { years: number; months: number; days: number }
 }
 export interface EligibleStay { occupancy_id: number; room: { id: number; room_number: string }; group: { id: number; group_code: string } }
 export type MyMaintenance = Omit<MaintenanceRequest, 'version_token' | 'reporter'>

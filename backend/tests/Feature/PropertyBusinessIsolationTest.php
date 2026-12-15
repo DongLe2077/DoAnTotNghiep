@@ -132,6 +132,25 @@ class PropertyBusinessIsolationTest extends TestCase
         $this->getJson('/api/notifications', $this->b['headers'])->assertOk()->assertJsonCount(1, 'data');
     }
 
+    public function test_owner_can_record_and_retry_a_local_repair_without_impersonating_the_tenant(): void
+    {
+        $uri = '/api/owner/maintenance-requests';
+        $data = ['title' => 'Vòi nước bị rò', 'description' => 'Kiểm tra vòi rửa mặt'];
+        $this->actingAs($this->a['owner']);
+        $this->postJson($uri, $data + ['room_id' => $this->b['room']], $this->a['headers'])->assertNotFound();
+        $created = $this->postJson($uri, $data + ['room_id' => $this->a['room']], $this->a['headers'])
+            ->assertCreated()->assertJsonPath('data.status', 'submitted')
+            ->assertJsonPath('data.reported_by_owner', true)
+            ->assertJsonPath('data.submitted_by', $this->a['owner']->id);
+        $report = $created->json('data.id');
+        $this->postJson($uri, $data + ['room_id' => $this->a['room']], $this->a['headers'])->assertOk()
+            ->assertJsonPath('data.id', $report);
+        $this->assertDatabaseHas('maintenance_request_histories', ['maintenance_request_id' => $report, 'actor_role' => 'owner']);
+        $this->actingAs($this->member);
+        $this->getJson('/api/tenant/maintenance-requests/'.$report, $this->a['headers'])->assertNotFound();
+        $this->postJson($uri, $data + ['room_id' => $this->a['room']], $this->a['headers'])->assertForbidden();
+    }
+
     public function test_reminder_job_runs_each_property_without_duplicate_or_foreign_notifications(): void
     {
         DB::table('invoices')->update(['due_date' => '2026-11-01']);

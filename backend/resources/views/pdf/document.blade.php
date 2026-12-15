@@ -39,6 +39,11 @@
         .note { margin: 12pt 0; padding: 9pt 11pt; background: #f3f6f2; border-left: 2pt solid #bfd0c7; }
         .amount { font-size: 21pt; color: #235d4d; font-weight: bold; margin: 14pt 0; }
         footer { position: fixed; bottom: -27pt; left: 0; right: 75pt; font-size: 7pt; color: #63736d; }
+        @if($html_preview ?? false)
+            body { margin: 18px auto; max-width: 850px; padding-inline: 16px; }
+            footer { display: none; }
+            .lines .numeric { white-space: normal; }
+        @endif
     </style>
 </head>
 <body>
@@ -49,6 +54,7 @@
     $wideQuantity = collect($invoice['items'])->contains(fn ($item) => mb_strlen($decimal($item['quantity'])) > 12);
 @endphp
 <footer>Chứng từ quản lý nội bộ · Xuất {{ $exported_at }} · Giờ Việt Nam</footer>
+@if($preview ?? false)<p class="note"><strong>BẢN XEM TRƯỚC</strong> · Dữ liệu minh họa, không dùng để thanh toán.</p>@endif
 <div class="house">
     @if($profile)
         <div class="house-name break">{{ $text($profile['name'] ?? '') }}</div>

@@ -25,6 +25,18 @@ class PropertyOnboarding
         return $this->page($rows, $this->invitationData(...));
     }
 
+    public function summary(User $owner, int $propertyId): array
+    {
+        $this->access->owner($owner, $propertyId);
+
+        return [
+            'pending_requests' => $this->pendingCount($propertyId),
+            'active_members' => $this->workspaces->activeMembers($propertyId, (int) $owner->id)->count(),
+            'active_invitations' => DB::table('property_invitations')->where('property_id', $propertyId)
+                ->whereNull('revoked_at')->where('expires_at', '>', now())->whereColumn('approvals', '<', 'max_approvals')->count(),
+        ];
+    }
+
     public function issue(User $owner, int $propertyId, int $days, int $limit, ?int $replace = null): array
     {
         return $this->lockedProperty($propertyId, function () use ($owner, $propertyId, $days, $limit, $replace) {
@@ -142,8 +154,13 @@ class PropertyOnboarding
             ? $this->profiles->directory($propertyId) : [];
 
         return $this->page($rows, fn ($row) => $this->ownerRequestData($row, $directory)) + [
-            'pending_count' => DB::table('property_join_requests')->where('property_id', $propertyId)->where('status', 'pending')->count(),
+            'pending_count' => $this->pendingCount($propertyId),
         ];
+    }
+
+    private function pendingCount(int $propertyId): int
+    {
+        return DB::table('property_join_requests')->where('property_id', $propertyId)->where('status', 'pending')->count();
     }
 
     public function decide(User $owner, int $propertyId, int $id, string $decision, array $profileOptions = []): array
@@ -283,7 +300,8 @@ class PropertyOnboarding
                 ->on('m.property_id', '=', 'j.property_id')->on('m.user_id', '=', 'j.user_id'))
             ->leftJoin('tenants as t', fn ($join) => $join->on('t.id', '=', 'm.tenant_id')->on('t.property_id', '=', 'j.property_id'))
             ->select(['j.*', 'p.name as property_name', 'u.full_name', 'u.username', 'u.contact_phone',
-                'i.expires_at', 'i.revoked_at', 'i.approvals', 'i.max_approvals', 'm.status as membership_status', 'm.tenant_id', 't.phone_number as tenant_phone']);
+                'i.expires_at', 'i.revoked_at', 'i.approvals', 'i.max_approvals', 'i.code_suffix', 'm.status as membership_status',
+                'm.tenant_id', 't.phone_number as tenant_phone', 't.full_name as tenant_name']);
     }
 
     private function ownRequest(int $userId, int $id): array
@@ -311,7 +329,7 @@ class PropertyOnboarding
         return $this->requestData($row) + [
             'user_id' => (int) $row->user_id, 'full_name' => $row->full_name, 'username' => $row->username,
             'contact_phone' => $row->contact_phone, 'tenant_id' => $row->tenant_id === null ? null : (int) $row->tenant_id,
-            'tenant_phone' => $row->tenant_phone,
+            'tenant_phone' => $row->tenant_phone, 'tenant_name' => $row->tenant_name, 'invitation_suffix' => $row->code_suffix,
             'profile_candidates' => $row->status === 'pending' && $row->tenant_id === null
                 ? $this->profiles->candidates($directory, (int) $row->user_id, $row->full_name, $row->contact_phone) : [],
         ];

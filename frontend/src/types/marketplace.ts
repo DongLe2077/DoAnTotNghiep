@@ -1,6 +1,19 @@
 import { serverNow } from '@/lib/server-clock'
 import type { TenantProfileCandidate } from './property-onboarding'
 
+export type LocationPrecision = 'approximate' | 'exact'
+export interface MapPoint { latitude: number; longitude: number }
+
+export interface MapRoom extends MapPoint {
+  id: number
+  title: string
+  area: string
+  monthly_rent: string | null
+  spots: number
+  has_photo: boolean
+  location_precision: LocationPrecision
+}
+
 export interface RoomListing {
   id: number
   title: string
@@ -17,12 +30,19 @@ export interface RoomListing {
   sharing: boolean
   occupied: boolean
   has_photo: boolean
+  photos?: { id: number; illustration: boolean }[]
+  latitude?: number | null
+  longitude?: number | null
+  location_precision?: LocationPrecision | null
 }
 
 export interface OwnerListing extends RoomListing {
   room_id: number | null
   published: boolean
   accepting: boolean
+  can_publish: boolean
+  updated_at?: string
+  public_photo_ids?: number[]
 }
 
 export type RequestKind = 'viewing' | 'rent'
@@ -42,10 +62,14 @@ export interface RoomRequest {
   occupancy_id: number | null
   created_at: string
   moved_in_at: string | null
+  room_number?: string | null
+  property_name?: string
+  area?: string
+  owner_phone?: string | null
 }
 
 export interface OwnerRoomRequest extends RoomRequest {
-  room_number?: string | null
+  guest_appointment?: boolean
   tenant_id: number | null
   tenant_name: string | null
   tenant_phone?: string | null

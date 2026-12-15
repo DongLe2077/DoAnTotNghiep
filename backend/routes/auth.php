@@ -25,8 +25,10 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('api')->name('api.')->group(function () {
     Route::get('live/market', [LiveUpdatesController::class, 'market'])->middleware('throttle:120,1');
     Route::get('marketplace/listings', [RoomMarketplaceController::class, 'index']);
+    Route::get('marketplace/map', [RoomMarketplaceController::class, 'map']);
     Route::get('marketplace/listings/{id}', [RoomMarketplaceController::class, 'detail'])->whereNumber('id');
     Route::get('marketplace/listings/{id}/photo', [RoomMarketplaceController::class, 'photo'])->whereNumber('id');
+    Route::get('marketplace/listings/{id}/photos/{photoId}', [RoomMarketplaceController::class, 'albumPhoto'])->whereNumber(['id', 'photoId']);
     Route::post('webhooks/payos/{property}', PayosWebhookController::class)->whereNumber('property')->name('webhooks.payos.property');
     Route::post('webhooks/payos', PayosWebhookController::class)->name('webhooks.payos');
     Route::get('auth/csrf-cookie', [AuthController::class, 'csrfCookie'])->name('auth.csrf-cookie');
@@ -71,14 +73,18 @@ Route::prefix('api')->name('api.')->group(function () {
                 Route::post('invitations/{id}/rotate', [PropertyOnboardingController::class, 'issue'])->whereNumber('id')->middleware('throttle:30,1');
                 Route::delete('invitations/{id}', [PropertyOnboardingController::class, 'revokeInvite'])->whereNumber('id')->middleware('throttle:30,1');
                 Route::get('join-requests', [PropertyOnboardingController::class, 'ownerRequests']);
+                Route::get('membership-summary', [PropertyOnboardingController::class, 'summary']);
                 Route::put('join-requests/{id}', [PropertyOnboardingController::class, 'decide'])->whereNumber('id')->middleware('throttle:60,1');
                 Route::delete('members/{id}', [PropertyOnboardingController::class, 'revokeMember'])->whereNumber('id')->middleware('throttle:30,1');
                 Route::prefix('marketplace')->group(function () {
                     Route::get('listings', [RoomMarketplaceController::class, 'ownerListings']);
+                    Route::get('listings/{id}/photo', [RoomMarketplaceController::class, 'ownerPhoto'])->whereNumber('id');
                     Route::post('listings', [RoomMarketplaceController::class, 'saveListing'])->middleware('throttle:30,1');
                     Route::post('listings/{id}', [RoomMarketplaceController::class, 'saveListing'])->whereNumber('id')->middleware('throttle:30,1');
                     Route::delete('listings/{id}', [RoomMarketplaceController::class, 'hideListing'])->whereNumber('id');
+                    Route::patch('listings/{id}/publish', [RoomMarketplaceController::class, 'publishListing'])->whereNumber('id')->middleware('throttle:30,1');
                     Route::get('requests', [RoomMarketplaceController::class, 'ownerRequests']);
+                    Route::post('viewings', [RoomMarketplaceController::class, 'createOwnerViewing'])->middleware('throttle:30,1');
                     Route::put('requests/{id}', [RoomMarketplaceController::class, 'ownerAction'])->whereNumber('id');
                     Route::post('requests/{id}/move-in', [RoomMarketplaceController::class, 'moveIn'])->whereNumber('id')->middleware('throttle:30,1');
                 });
@@ -96,6 +102,7 @@ Route::prefix('api')->name('api.')->group(function () {
                 Route::post('occupancies/{occupancy}/checkout-requests', [CheckoutApplicationController::class, 'store'])->whereNumber('occupancy')->name('checkout-requests.store');
                 Route::delete('checkout-requests/{checkoutApplication}', [CheckoutApplicationController::class, 'destroy'])->whereNumber('checkoutApplication')->name('checkout-requests.destroy');
                 Route::get('stays', [ProfileController::class, 'stays'])->name('stays');
+                Route::get('stays/{stay}/pdf', [PdfDocumentController::class, 'stay'])->whereNumber('stay')->name('stays.pdf');
                 Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
                 Route::get('invoices/{invoice}/pdf', [PdfDocumentController::class, 'invoice'])->whereNumber('invoice')->name('invoices.pdf');
                 Route::get('invoices/{invoice}/payments/{payment}/pdf', [PdfDocumentController::class, 'receipt'])->whereNumber(['invoice', 'payment'])->name('payments.pdf');

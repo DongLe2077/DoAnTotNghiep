@@ -32,7 +32,11 @@ function choose(item: Record<string, unknown>) {
   selected.value = selected.value.filter(item => ids.includes(item.id))
   emit('update:modelValue', ids); emit('choose', item)
 }
-watch(() => props.modelValue.slice(), ids => { selected.value = selected.value.filter(choice => ids.includes(choice.id)) })
+watch([() => props.modelValue.slice(), () => props.initial], ([ids, initial]) => {
+  const seen = new Map((initial ?? []).map(choice => [choice.id, choice]))
+  for (const choice of selected.value) seen.set(choice.id, choice)
+  selected.value = [...seen.values()].filter(choice => ids.includes(choice.id))
+})
 watch([() => props.path, () => JSON.stringify(props.filters)], () => { void load() }, { immediate: true })
 onBeforeUnmount(() => { mounted = false; sequence++ })
 </script>

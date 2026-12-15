@@ -48,7 +48,7 @@ export function useOwnerApi() {
   return { get, write, busy, error, errors, clearError }
 }
 
-export function useOwnerList<T>(path: string, initial: Record<string, unknown> = {}) {
+export function useOwnerList<T>(path: string, initial: Record<string, unknown> = {}, perPage = 15) {
   const client = useOwnerApi()
   const items = ref<T[]>([])
   const loading = ref(false)
@@ -61,7 +61,7 @@ export function useOwnerList<T>(path: string, initial: Record<string, unknown> =
     const current = ++sequence
     if (!background) { loading.value = true; loadError.value = ''; items.value = [] }
     try {
-      const result = await client.get<PageResult<T>>(path, { ...query, page: nextPage, per_page: 15 })
+      const result = await client.get<PageResult<T>>(path, { ...query, page: nextPage, per_page: perPage })
       if (!alive || current !== sequence) return
       if (!Array.isArray(result.data) || !result.meta || !Number.isSafeInteger(result.meta.last_page) || result.meta.last_page < 1) throw new ApiError(502, 'Dữ liệu danh sách chưa hợp lệ. Vui lòng tải lại.')
       if (nextPage > result.meta.last_page) { await load(result.meta.last_page, undefined, background); return }

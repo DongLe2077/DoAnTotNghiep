@@ -45,6 +45,17 @@ class TenancyLifecycle
                 $this->assignRepresentative($occupancy, (int) $data['representative_tenant_id'], $at, 'representative_tenant_id');
             }
 
+            $basicServices = Service::query()->whereIn('service_code', ['DIEN', 'NUOC'])
+                ->where('is_active', true)->where('billing_method', 'metered')
+                ->orderBy('id')->lockForUpdate()->get();
+            foreach ($basicServices as $service) {
+                OccupancyService::create([
+                    'occupancy_id' => $occupancy->id, 'service_id' => $service->id,
+                    'effective_from' => $at, 'unit_price' => $service->default_unit_price,
+                    'unit' => $service->unit, 'billing_method' => $service->billing_method,
+                ]);
+            }
+
             return $occupancy;
         });
     }

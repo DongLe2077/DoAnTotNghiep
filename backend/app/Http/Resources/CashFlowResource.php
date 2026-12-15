@@ -20,7 +20,7 @@ class CashFlowResource extends JsonResource
             'occurred_at' => $this->occurred_at,
             'description' => $this->source === 'payment' ? 'Thu hóa đơn '.$this->invoice_number : $this->description,
             'invoice_id' => $this->invoice_id === null ? null : (int) $this->invoice_id,
-            'invoice_number' => $this->invoice_number, 'payment_method' => $this->payment_method,
+            'invoice_number' => $this->invoice_number, 'payment_method' => $this->payment_method, 'room_number' => $this->room_number,
             'recorded_by' => (int) $this->recorded_by, 'recorded_at' => $this->recorded_at,
             'can_edit' => $this->source === 'cash_transaction', 'can_delete' => $this->source === 'cash_transaction',
         ];

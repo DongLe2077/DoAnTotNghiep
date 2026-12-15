@@ -22,6 +22,7 @@ class CashFlowRequest extends OwnerRequest
             'entry_type' => ['sometimes', Rule::in(['invoice_payment', 'other_income', 'expense'])],
             'q' => ['sometimes', 'string', 'max:255'],
             'group_by' => ['sometimes', Rule::in(['day', 'month'])],
+            'sort' => ['sometimes', Rule::in(['newest', 'oldest'])],
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'between:1,100'],
         ];

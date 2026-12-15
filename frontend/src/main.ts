@@ -13,6 +13,7 @@ import './styles/main.css'
 import './styles/management.css'
 import './styles/tenant.css'
 import './redesign/workspace.css'
+import './redesign/workflow-layout.css'
 
 initializePwaInstall()
 initializePwaRuntime()

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\MaintenanceHistoryIndexRequest;
 use App\Http\Requests\Owner\MaintenanceIndexRequest;
 use App\Http\Requests\Owner\ProcessMaintenanceRequest;
+use App\Http\Requests\Owner\StoreMaintenanceRequest;
 use App\Http\Resources\MaintenanceRequestResource;
 use App\Models\MaintenanceRequest;
 use App\Services\MaintenanceManagement;
@@ -27,6 +28,16 @@ class MaintenanceRequestController extends Controller
     public function show(MaintenanceRequest $maintenanceRequest): MaintenanceRequestResource
     {
         return new MaintenanceRequestResource($this->management->query()->findOrFail($maintenanceRequest->id));
+    }
+
+    public function store(StoreMaintenanceRequest $request): JsonResponse
+    {
+        $result = $this->management->submitByOwner($request->validated(), $request->user('web'));
+
+        return response()->json([
+            'message' => $result['replayed'] ? 'Yêu cầu này đang được xử lý.' : 'Đã tạo yêu cầu sửa chữa.',
+            'data' => new MaintenanceRequestResource($this->management->query()->findOrFail($result['request']->id)),
+        ], $result['replayed'] ? 200 : 201);
     }
 
     public function update(ProcessMaintenanceRequest $request, MaintenanceRequest $maintenanceRequest): JsonResponse

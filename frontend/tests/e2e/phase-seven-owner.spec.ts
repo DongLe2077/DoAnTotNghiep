@@ -45,12 +45,12 @@ test('owner navigation starts with Tổng quan on desktop and mobile', async ({ 
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
   await expect(page).toHaveURL('/owner')
 
-  for (const { width, height, navigation } of [
-    { width: 1366, height: 900, navigation: 'Các mục thường dùng' },
-    { width: 320, height: 760, navigation: 'Các mục thường dùng trên điện thoại' },
+  for (const { width, height } of [
+    { width: 1366, height: 900 },
+    { width: 320, height: 760 },
   ]) {
     await page.setViewportSize({ width, height })
-    const nav = page.getByRole('navigation', { name: navigation, exact: true })
+    const nav = page.getByRole('navigation', { name: 'Các mục thường dùng', exact: true })
     await expect(nav.getByRole('link')).toHaveText(['Tổng quan', 'Công việc', 'Phòng', 'Tài chính'])
     await expect(nav.getByRole('link', { name: 'Tổng quan', exact: true })).toHaveAttribute('aria-current', 'page')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

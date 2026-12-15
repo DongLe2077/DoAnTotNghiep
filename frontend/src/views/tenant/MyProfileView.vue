@@ -1,17 +1,32 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import OwnerField from '@/components/owner/OwnerField.vue'
+import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiNotice from '@/components/ui/UiNotice.vue'
 import UiPageState from '@/components/ui/UiPageState.vue'
+import WorkspaceIcon from '@/components/ui/WorkspaceIcon.vue'
+import { useLiveRefresh } from '@/composables/useLiveRefresh'
 import { useTenantApi, useTenantResource } from '@/composables/useTenantApi'
-import type { MyProfile } from '@/types/tenant'
+import { formatDate } from '@/lib/format'
+import { useAuthStore } from '@/stores/auth'
+import type { MyProfile, MyStay } from '@/types/tenant'
+
+const auth = useAuthStore()
 const { data: profile, loading, error, status, load, refresh } = useTenantResource<MyProfile>('/profile')
+const { data: stay, load: loadStay, loading: stayLoading, error: stayError, refresh: refreshStay } = useTenantResource<MyStay | null>('/current-stay', false)
+type PropertyContact = Pick<NonNullable<MyStay['property']>, 'contact_name' | 'phone'>
+const { data: workspaceContact, load: loadContact, loading: contactLoading } = useTenantResource<PropertyContact>('/workspace', false)
 const { patch, busy: saving, error: saveError, errors, clearError } = useTenantApi()
 const editing = ref(false)
+const identityHelpOpen = ref(false)
 const hometown = ref('')
 const notice = ref('')
+const selectedProperty = computed(() => auth.user?.properties?.find(property => property.id === auth.user?.property_id))
+const property = computed(() => stay.value?.property ?? selectedProperty.value)
+const contact = computed(() => stay.value?.property?.phone ? stay.value.property : workspaceContact.value ?? stay.value?.property)
+const contactPhone = computed(() => contact.value?.phone?.replace(/[^+\d]/g, '') ?? '')
 
 function openEditor() {
   hometown.value = profile.value?.hometown ?? ''
@@ -35,32 +50,94 @@ async function saveHometown() {
   } catch { /* Show the API error in the editor. */ }
 }
 
-void load()
+async function loadResidence() {
+  await loadStay()
+  if (selectedProperty.value && !stay.value?.property?.phone) await loadContact()
+}
+
+async function reloadProfile() {
+  await Promise.all([load(), loadResidence()])
+}
+
+void reloadProfile()
+useLiveRefresh('property', () => {
+  if (loading.value || stayLoading.value || saving.value || editing.value || identityHelpOpen.value) return false
+  return Promise.all([refresh(), refreshStay()])
+})
 </script>
 <template>
-  <section class="management-page tenant-page tenant-workspace">
-    <header class="management-header">
-      <div><h1>Thông tin cá nhân</h1><p>Liên hệ chủ trọ để cập nhật họ tên, số điện thoại hoặc giấy tờ.</p></div>
-      <UiButton variant="secondary" :loading="loading" @click="load">Làm mới hồ sơ</UiButton>
+  <section class="tenant-profile">
+    <header class="profile-intro">
+      <div><h1>Thông tin cá nhân</h1><p>Liên hệ chủ trọ để cập nhật họ tên, số điện thoại hoặc giấy tờ tùy thân.</p></div>
+      <UiButton variant="secondary" :loading="loading || stayLoading" :disabled="saving" @click="reloadProfile"><WorkspaceIcon name="refresh" />Làm mới hồ sơ</UiButton>
     </header>
     <UiPageState v-if="loading" kind="loading" />
     <UiPageState v-else-if="error" :kind="status === 404 ? 'not-found' : 'error'"
       :title="status === 404 ? 'Chưa có hồ sơ liên kết' : 'Chưa tải được hồ sơ'"
       :description="status === 404 ? 'Liên hệ chủ trọ để kiểm tra hồ sơ gắn với tài khoản của bạn.' : error">
-      <UiButton @click="load">Tải lại</UiButton>
+      <UiButton @click="reloadProfile">Tải lại</UiButton>
     </UiPageState>
-    <div v-else-if="profile" class="record-card tenant-profile-card">
-      <header><div><span class="tenant-kicker">Hồ sơ người thuê</span><h2>{{ profile.full_name }}</h2></div></header>
-      <dl class="tenant-profile-facts">
-        <div><dt>Số điện thoại</dt><dd>{{ profile.phone_number || 'Chưa được bổ sung' }}</dd></div>
-        <div><dt>Số giấy tờ</dt><dd>{{ profile.identity_number || 'Chưa được bổ sung' }}</dd></div>
-        <div><dt>Tên đăng nhập</dt><dd>{{ profile.account.username }}</dd></div>
-        <div><dt>Quê quán</dt><dd>{{ profile.hometown || 'Chưa được bổ sung' }}</dd></div>
-      </dl>
-      <div class="tenant-profile-actions">
-        <UiButton variant="secondary" @click="openEditor">Cập nhật quê quán</UiButton>
-        <UiNotice v-if="notice" tone="success">{{ notice }}</UiNotice>
-      </div>
+    <div v-else-if="profile" class="profile-grid">
+      <article class="profile-card">
+        <header class="profile-identity">
+          <div class="profile-avatar-group">
+            <span class="profile-avatar" aria-hidden="true"><WorkspaceIcon name="person" /></span>
+            <span class="profile-linked">Đã liên kết</span>
+          </div>
+          <div>
+            <span class="profile-kicker">Hồ sơ người thuê</span>
+            <h2>{{ profile.full_name }}</h2>
+            <div v-if="stay?.is_active" class="profile-badges">
+              <span>Phòng {{ stay.room.room_number }}</span><span>Đang cư trú</span>
+            </div>
+          </div>
+        </header>
+        <dl class="profile-facts">
+          <div class="profile-fact">
+            <span class="profile-fact-icon"><WorkspaceIcon name="phone" /></span>
+            <div><dt>Số điện thoại</dt><dd :class="{ 'profile-missing': !profile.phone_number }">{{ profile.phone_number || 'Chưa được bổ sung' }}</dd><small>Liên hệ chủ trọ để đổi</small></div>
+          </div>
+          <div class="profile-fact">
+            <span class="profile-fact-icon"><WorkspaceIcon name="ticket" /></span>
+            <div><dt>Số giấy tờ <span class="profile-document-type">(CCCD / Hộ chiếu)</span></dt><dd :class="{ 'profile-missing': !profile.identity_number }">{{ profile.identity_number || 'Chưa được bổ sung' }}</dd></div>
+            <UiBadge v-if="!profile.identity_number" class="profile-doc-status" tone="warning"><WorkspaceIcon name="warning" />Chờ bổ sung</UiBadge>
+          </div>
+          <div class="profile-fact">
+            <span class="profile-fact-icon"><WorkspaceIcon name="person" /></span>
+            <div><dt>Tên đăng nhập</dt><dd>{{ profile.account.username }}</dd></div>
+          </div>
+          <div class="profile-fact">
+            <span class="profile-fact-icon"><WorkspaceIcon name="pin" /></span>
+            <div><dt>Quê quán</dt><dd :class="{ 'profile-missing': !profile.hometown }">{{ profile.hometown || 'Chưa được bổ sung' }}</dd></div>
+            <UiButton variant="secondary" @click="openEditor"><WorkspaceIcon name="edit" />Cập nhật quê quán</UiButton>
+          </div>
+        </dl>
+        <div v-if="!profile.identity_number" class="profile-document-help">
+          <WorkspaceIcon name="warning" />
+          <p><strong>Giấy tờ tùy thân chưa được cập nhật.</strong><span>Liên hệ chủ trọ để bổ sung giấy tờ vào hồ sơ cư trú.</span></p>
+          <UiButton variant="secondary" aria-haspopup="dialog" @click="identityHelpOpen = true"><WorkspaceIcon name="plus" />Bổ sung giấy tờ</UiButton>
+        </div>
+        <UiNotice v-if="notice" tone="success" class="profile-notice">{{ notice }}</UiNotice>
+      </article>
+      <aside class="profile-card profile-residence">
+        <h2>Khu trọ hiện tại</h2>
+        <div v-if="property">
+          <strong>{{ property.name }}</strong>
+          <p v-if="property.address">{{ property.address }}</p>
+        </div>
+        <p v-else-if="!stayLoading && !stayError">Chưa có thông tin khu trọ.</p>
+        <dl>
+          <div v-if="contact?.contact_name || contactPhone"><dt>Chủ trọ / Quản lý</dt><dd>{{ contact?.contact_name }}<template v-if="contactPhone"><br v-if="contact?.contact_name" /><a :href="'tel:' + contactPhone">{{ contact?.phone }}</a></template></dd></div>
+          <div>
+            <dt>Tình trạng cư trú</dt>
+            <dd v-if="stay?.is_active"><strong>Đang ở phòng {{ stay.room.room_number }}</strong><span>Từ {{ formatDate(stay.moved_in_at.slice(0, 10)) }}</span></dd>
+            <dd v-else-if="stayLoading">Đang tải thông tin…</dd>
+            <dd v-else-if="stayError">Chưa tải được thông tin cư trú.</dd>
+            <dd v-else>Hiện chưa có phòng đang ở.</dd>
+          </div>
+        </dl>
+        <RouterLink class="profile-text-link" to="/tenant/stays">Xem lịch sử cư trú <WorkspaceIcon name="arrow-right" /></RouterLink>
+      </aside>
     </div>
     <UiDialog :open="editing && !!profile" title="Cập nhật quê quán" @update:open="value => { if (!value) closeEditor() }">
       <form class="form-grid" @submit.prevent="saveHometown">
@@ -72,30 +149,19 @@ void load()
       </form>
       <template #actions><UiButton variant="secondary" :disabled="saving" @click="closeEditor">Đóng</UiButton></template>
     </UiDialog>
+    <UiDialog :open="identityHelpOpen && !!profile" title="Bổ sung giấy tờ" @update:open="identityHelpOpen = $event">
+      <p>Liên hệ chủ trọ để đối chiếu giấy tờ và cập nhật hồ sơ cư trú của bạn.</p>
+      <a v-if="contactPhone" class="record-link profile-contact-link" :href="'tel:' + contactPhone"><WorkspaceIcon name="phone" />{{ contact?.contact_name || 'Chủ trọ' }} · {{ contact?.phone }}</a>
+      <p v-else-if="selectedProperty && contactLoading" role="status">Đang tải thông tin liên hệ…</p>
+      <RouterLink v-else-if="selectedProperty" class="record-link" to="/tenant/workspace">Xem thông tin khu trọ</RouterLink>
+      <template #actions><UiButton variant="secondary" @click="identityHelpOpen = false">Đóng</UiButton></template>
+    </UiDialog>
     <nav class="tenant-profile-links" aria-label="Các mục cá nhân">
       <RouterLink class="record-card" to="/account"><strong>Tài khoản / Đổi mật khẩu</strong><span aria-hidden="true">→</span></RouterLink>
-      <RouterLink class="record-card" to="/tenant/stays"><strong>Lịch sử cư trú</strong><span aria-hidden="true">→</span></RouterLink>
+      <RouterLink v-if="!profile" class="record-card" to="/tenant/stays"><strong>Lịch sử cư trú</strong><span aria-hidden="true">→</span></RouterLink>
       <RouterLink class="record-card" to="/notifications"><strong>Thông báo của bạn</strong><span aria-hidden="true">→</span></RouterLink>
     </nav>
   </section>
 </template>
 
-<style scoped>
-.tenant-profile-card { padding: 0; }
-.tenant-profile-card > header { padding: 20px 24px; margin: 0; background: var(--color-primary-soft); border-radius: var(--radius-card) var(--radius-card) 0 0; }
-.tenant-profile-card h2 { margin: 4px 0 0; font-size: 24px; }
-.tenant-profile-facts, .tenant-profile-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.tenant-profile-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 20px 24px; }
-.tenant-profile-actions { display: grid; justify-items: start; gap: 12px; padding: 0 24px 20px; }
-.tenant-profile-facts dt { font-size: 13px; color: var(--color-text-secondary); }
-.tenant-profile-facts dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
-.tenant-profile-links { margin-top: 16px; }
-.tenant-profile-links a { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px; color: var(--color-primary); text-decoration: none; font-size: 14px; }
-.tenant-profile-links a:hover { background: var(--color-primary-soft); border-color: var(--color-focus); }
-@media (max-width: 700px) {
-  .tenant-profile-card > header, .tenant-profile-facts, .tenant-profile-actions { padding-inline: 16px; }
-  .tenant-profile-facts, .tenant-profile-links { grid-template-columns: 1fr; gap: 8px; }
-  .tenant-profile-facts > div { padding-block: 6px; }
-  .tenant-profile-facts > div + div { border-top: 1px solid var(--color-border); }
-}
-</style>
+<style scoped src="./tenant-profile.css" />

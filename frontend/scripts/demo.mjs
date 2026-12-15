@@ -11,7 +11,7 @@ async function requireFree(port) {
   })
 }
 await requireFree(5174); await requireFree(18001)
-const env = { ...process.env, E2E_DEMO: '1', VITE_DEMO_MODE: '1', E2E_API_PORT: '18001', E2E_FRONTEND_PORT: '5174', API_PROXY_TARGET: 'http://127.0.0.1:18001' }
+const env = { ...process.env, E2E_DEMO: '1', E2E_DEMO_PROPERTY_WORKSPACE: '1', VITE_DEMO_MODE: '1', E2E_API_PORT: '18001', E2E_FRONTEND_PORT: '5174', API_PROXY_TARGET: 'http://127.0.0.1:18001' }
 const children = []
 let stopped = false
 function stop() {

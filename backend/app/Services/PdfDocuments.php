@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Models\RentalProperty;
+use App\Models\TenantStay;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Dompdf\Dompdf;
@@ -21,6 +23,47 @@ class PdfDocuments
     public function receipt(int $invoiceId, int $paymentId, ?int $tenantUserId = null): Response
     {
         return $this->response($this->snapshot($invoiceId, $paymentId, $tenantUserId), 'phieu-thu-'.$paymentId.'.pdf');
+    }
+
+    public function stay(TenantStay $stay, ?RentalProperty $property): Response
+    {
+        return $this->response([
+            'kind' => 'stay',
+            'stay' => $stay,
+            'property' => $property,
+        ], 'thong-tin-cu-tru-'.$stay->id.'.pdf');
+    }
+
+    public function propertyPreview(array $house, bool $asHtml = false): Response
+    {
+        $now = now();
+        $amount = '1200000.00';
+
+        $snapshot = [
+            'kind' => 'invoice', 'preview' => true, 'profile' => $house,
+            'exported_at' => $now->format('d/m/Y H:i:s'), 'payments' => [], 'receipt' => null,
+            'invoice' => [
+                'number' => 'MAU-01', 'room' => 'Phòng mẫu', 'group' => 'Nhóm mẫu',
+                'billing_month' => $now->format('m/Y'), 'issued_at' => $now->format('d/m/Y H:i:s'),
+                'due_date' => null, 'status' => 'unpaid', 'status_label' => 'Số liệu minh họa',
+                'original_amount' => $amount, 'adjustment_amount' => '0.00', 'total_amount' => $amount,
+                'paid_amount' => '0.00', 'outstanding_amount' => $amount, 'changes' => [],
+                'items' => [[
+                    'description' => 'Tiền phòng mẫu', 'unit' => 'tháng', 'quantity' => '1',
+                    'unit_price' => $amount, 'line_total' => $amount, 'period_start' => null, 'meter' => null,
+                ]],
+            ],
+        ];
+        if ($asHtml) {
+            return new Response($this->html($snapshot + ['html_preview' => true]), 200, [
+                'Content-Type' => 'text/html; charset=UTF-8',
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+                'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+            ]);
+        }
+
+        return $this->response($snapshot, 'hoa-don-mau.pdf');
     }
 
     /** Build a whitelisted, consistent read snapshot before rendering outside the transaction. */
@@ -49,7 +92,7 @@ class PdfDocuments
 
     public function html(array $snapshot): string
     {
-        return view('pdf.document', $snapshot)->render();
+        return view($snapshot['kind'] === 'stay' ? 'pdf.stay' : 'pdf.document', $snapshot)->render();
     }
 
     public function bytes(array $snapshot): string
@@ -73,7 +116,11 @@ class PdfDocuments
         $canvas = $pdf->getCanvas();
         $font = $pdf->getFontMetrics()->getFont('DejaVu Sans', 'normal');
         $canvas->page_text($canvas->get_width() - 94, $canvas->get_height() - 26, 'Trang {PAGE_NUM}/{PAGE_COUNT}', $font, 8, [0.35, 0.4, 0.38]);
-        $canvas->add_info('Title', $snapshot['kind'] === 'invoice' ? 'Hoa don quan ly nha tro' : 'Phieu thu quan ly nha tro');
+        $canvas->add_info('Title', match ($snapshot['kind']) {
+            'invoice' => 'Hoa don quan ly nha tro',
+            'stay' => 'Thong tin cu tru',
+            default => 'Phieu thu quan ly nha tro',
+        });
 
         return $pdf->output();
     }

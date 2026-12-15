@@ -45,6 +45,8 @@ class RoomMarketplaceTest extends TestCase
             '2026_11_15_000003_scope_catalog_unique_keys',
             '2026_11_16_000001_create_property_onboarding',
             '2026_11_16_000002_create_room_marketplace',
+            '2026_12_11_000002_allow_guest_room_viewings',
+            '2026_12_12_000001_add_map_coordinates_to_room_listings',
         ] as $migration) {
             (require database_path('migrations/'.$migration.'.php'))->up();
         }
@@ -62,7 +64,7 @@ class RoomMarketplaceTest extends TestCase
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO9WcXUAAAAASUVORK5CYII=',
         ));
         $id = $this->actingAs($this->owner)->post(self::OWNER_LISTINGS, $this->listingData() + [
-            'room_id' => $room, 'photo' => $image,
+            'room_id' => $room, 'photo' => $image, 'amenities' => 'điều hòa, Wifi',
         ], $this->scope())->assertCreated()->json('data.id');
 
         $this->actingAs($this->otherOwner)->postJson(self::OWNER_LISTINGS.'/'.$id, $this->listingData(), $this->scope($this->otherProperty))->assertNotFound();
@@ -73,6 +75,11 @@ class RoomMarketplaceTest extends TestCase
         $this->getJson(self::USER_LISTINGS.'?people=3')->assertOk()->assertJsonPath('meta.total', 0);
         $this->getJson(self::USER_LISTINGS.'?min_price=2100')->assertOk()->assertJsonPath('meta.total', 0);
         $this->getJson(self::USER_LISTINGS.'?area=%25')->assertOk()->assertJsonPath('meta.total', 0);
+        $this->getJson(self::USER_LISTINGS.'?'.http_build_query(['keyword' => 'Khu A', 'amenities' => ['Điều hòa', 'Wifi']]))
+            ->assertOk()->assertJsonPath('meta.total', 1);
+        $this->getJson(self::USER_LISTINGS.'?'.http_build_query(['keyword' => 'Phòng A', 'amenities' => ['Wifi', 'Ban công']]))
+            ->assertOk()->assertJsonPath('meta.total', 0);
+        $this->getJson(self::USER_LISTINGS.'?keyword=%25')->assertOk()->assertJsonPath('meta.total', 0);
         $this->get(self::USER_LISTINGS.'/'.$id.'/photo')->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->postJson(self::USER_LISTINGS.'/'.$id.'/requests', $this->requestData('viewing'))->assertUnauthorized();
 
@@ -88,7 +95,119 @@ class RoomMarketplaceTest extends TestCase
         DB::table('scheduled_deletions')->delete();
         $this->actingAs($this->owner)->deleteJson(self::OWNER_LISTINGS.'/'.$id, [], $this->scope())->assertNoContent();
         $this->get(self::USER_LISTINGS.'/'.$id.'/photo')->assertNotFound();
-        $this->getJson(self::OWNER_LISTINGS, $this->scope())->assertOk()->assertJsonPath('data.0.accepting', false);
+        $this->get(self::OWNER_LISTINGS.'/'.$id.'/photo', $this->scope())->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->actingAs($this->otherOwner)->get(self::OWNER_LISTINGS.'/'.$id.'/photo', $this->scope($this->otherProperty))->assertNotFound();
+        $this->actingAs($this->owner)->getJson(self::OWNER_LISTINGS, $this->scope())->assertOk()
+            ->assertJsonPath('data.0.accepting', false)->assertJsonPath('summary.inactive', 1);
+        $this->patchJson(self::OWNER_LISTINGS.'/'.$id.'/publish', [], $this->scope())->assertNoContent();
+        $this->get(self::USER_LISTINGS.'/'.$id.'/photo')->assertOk();
+    }
+
+    public function test_map_filters_public_rooms_and_stores_only_rounded_approximate_coordinates(): void
+    {
+        $room = $this->room(2);
+        $url = '/api/marketplace/map';
+        $this->actingAs($this->owner)->postJson(self::OWNER_LISTINGS, $this->listingData() + [
+            'room_id' => $room, 'latitude' => 16.463727,
+        ], $this->scope())->assertUnprocessable()->assertJsonValidationErrors(['longitude', 'location_precision']);
+        $id = $this->postJson(self::OWNER_LISTINGS, $this->listingData() + [
+            'room_id' => $room, 'latitude' => 16.463727, 'longitude' => 107.590921, 'location_precision' => 'approximate',
+        ], $this->scope())->assertCreated()->json('data.id');
+
+        Auth::guard('web')->logout();
+        $this->getJson($url.'?area=Quan+1&people=2')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.latitude', 16.46)
+            ->assertJsonPath('data.0.longitude', 107.59)->assertJsonPath('data.0.location_precision', 'approximate');
+        $this->getJson($url.'?people=3')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson(self::USER_LISTINGS.'/'.$id)->assertJsonPath('data.latitude', 16.46);
+        $this->assertEquals(16.46, DB::table('room_listings')->where('id', $id)->value('latitude'));
+
+        $this->actingAs($this->owner)->postJson(self::OWNER_LISTINGS.'/'.$id, $this->listingData() + [
+            'latitude' => 16.463727, 'longitude' => 107.590921, 'location_precision' => 'exact',
+        ], $this->scope())->assertOk();
+        $this->getJson($url)->assertJsonPath('data.0.latitude', 16.463727);
+        $this->deleteJson(self::OWNER_LISTINGS.'/'.$id, [], $this->scope())->assertNoContent();
+        $this->getJson($url)->assertJsonCount(0, 'data');
+        $this->postJson(self::OWNER_LISTINGS.'/'.$id, $this->listingData() + [
+            'latitude' => null, 'longitude' => null, 'location_precision' => null,
+        ], $this->scope())->assertOk();
+        $this->getJson(self::USER_LISTINGS)->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.latitude', null);
+        $this->getJson($url)->assertJsonCount(0, 'data');
+    }
+
+    public function test_album_selection_stays_private_until_selected_and_cover_tracks_order(): void
+    {
+        $migration = require database_path('migrations/2026_11_29_000001_create_room_photos.php');
+        $migration->up();
+        $room = $this->room(2);
+        $listing = $this->listing($room);
+        $album = '/api/owner/rooms/'.$room.'/photos';
+        $upload = fn () => UploadedFile::fake()->createWithContent('room.png', base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO9WcXUAAAAASUVORK5CYII='
+        ));
+        $ids = [];
+        foreach (range(1, 3) as $index) {
+            $ids[] = $this->actingAs($this->owner)->post($album, ['image' => $upload()], $this->scope())->assertCreated()->json('data.id');
+        }
+        $this->post($album, ['image' => $upload()], $this->scope())->assertUnprocessable();
+        $this->getJson($album, $this->scope())->assertOk()->assertJsonCount(3, 'data')->assertJsonPath('data.0.public_order', null);
+        $this->getJson(self::USER_LISTINGS.'/'.$listing)->assertOk()->assertJsonCount(0, 'data.photos')->assertJsonPath('data.has_photo', false);
+        $this->get(self::USER_LISTINGS.'/'.$listing.'/photos/'.$ids[0])->assertNotFound();
+        $this->actingAs($this->otherOwner)->getJson($album, $this->scope($this->otherProperty))->assertNotFound();
+        $this->deleteJson($album.'/'.$ids[0], [], $this->scope($this->otherProperty))->assertNotFound();
+
+        $this->actingAs($this->owner)->postJson(self::OWNER_LISTINGS.'/'.$listing, $this->listingData() + [
+            'public_photo_ids' => $ids[1].','.$ids[0],
+        ], $this->scope())->assertOk();
+        $this->getJson(self::USER_LISTINGS.'/'.$listing)->assertOk()->assertJsonPath('data.photos.0.id', $ids[1])
+            ->assertJsonPath('data.photos.1.id', $ids[0])->assertJsonCount(2, 'data.photos')->assertJsonPath('data.has_photo', true);
+        $this->get(self::USER_LISTINGS.'/'.$listing.'/photo')->assertOk();
+        $this->get(self::USER_LISTINGS.'/'.$listing.'/photos/'.$ids[2])->assertNotFound();
+        $this->get(self::USER_LISTINGS.'/'.$listing.'/photos/'.$ids[1])->assertOk();
+        $this->assertDatabaseHas('room_photos', ['id' => $ids[1], 'public_order' => 1]);
+        $this->postJson(self::OWNER_LISTINGS.'/'.$listing, $this->listingData() + ['public_photo_ids' => $ids[0].','.$ids[0]], $this->scope())->assertUnprocessable();
+
+        // Old album-only releases did not duplicate a cover into room_listings.
+        DB::table('room_listings')->where('id', $listing)->update(['photo_mime' => null, 'photo_base64' => null]);
+        $this->getJson(self::USER_LISTINGS.'/'.$listing)->assertOk()->assertJsonPath('data.has_photo', true)->assertJsonCount(2, 'data.photos');
+        $this->get(self::USER_LISTINGS.'/'.$listing.'/photo')->assertOk();
+        $migration->up();
+        $this->assertDatabaseCount('room_photos', 3);
+
+        // A metadata-only edit does not withdraw a chosen album.
+        $this->postJson(self::OWNER_LISTINGS.'/'.$listing, $this->listingData(), $this->scope())->assertOk();
+        $this->getJson(self::USER_LISTINGS.'/'.$listing)->assertJsonCount(2, 'data.photos');
+        $this->deleteJson($album.'/'.$ids[1], [], $this->scope())->assertNoContent();
+        $this->getJson(self::USER_LISTINGS.'/'.$listing)->assertJsonPath('data.photos.0.id', $ids[0])->assertJsonCount(1, 'data.photos');
+        $this->get(self::USER_LISTINGS.'/'.$listing.'/photos/'.$ids[1])->assertNotFound();
+        $this->get(self::USER_LISTINGS.'/'.$listing.'/photo')->assertOk();
+        $this->postJson(self::OWNER_LISTINGS.'/'.$listing, $this->listingData() + ['remove_photo' => true], $this->scope())->assertOk();
+        $this->getJson(self::USER_LISTINGS.'/'.$listing)->assertJsonCount(0, 'data.photos')->assertJsonPath('data.has_photo', false);
+        $this->get(self::USER_LISTINGS.'/'.$listing.'/photo')->assertNotFound();
+        $this->assertDatabaseCount('room_photos', 2);
+        $this->assertDatabaseHas('room_photos', ['id' => $ids[0], 'public_order' => null]);
+    }
+
+    public function test_owner_can_schedule_and_reschedule_guest_viewing_without_a_tenant_account(): void
+    {
+        $listing = $this->listing($this->room());
+        $path = '/api/owner/marketplace/viewings';
+        $data = [
+            'listing_id' => $listing, 'preferred_at' => '2026-11-16 10:00:00',
+            'people' => 1, 'contact_name' => 'Khách thử', 'contact_phone' => '0900000161',
+        ];
+        $this->actingAs($this->otherOwner)->postJson($path, $data, $this->scope($this->otherProperty))->assertNotFound();
+        $id = $this->actingAs($this->owner)->postJson($path, $data, $this->scope())->assertCreated()
+            ->assertJsonPath('data.status', 'confirmed')->assertJsonPath('data.appointment_at', $data['preferred_at'])->json('data.id');
+        $this->assertDatabaseHas('room_requests', ['id' => $id, 'user_id' => null, 'handled_by' => $this->owner->id]);
+        $this->postJson($path, $data, $this->scope())->assertConflict();
+        $this->getJson(self::OWNER_REQUESTS.'?kind=viewing&sort=upcoming&q=0900000161', $this->scope())->assertOk()
+            ->assertJsonPath('data.0.guest_appointment', true)->assertJsonPath('summary.today', 1);
+        $this->ownerAction($id, 'propose', ['appointment_at' => '2026-11-17 09:30:00'])->assertOk()
+            ->assertJsonPath('data.status', 'confirmed')->assertJsonPath('data.appointment_at', '2026-11-17 09:30:00');
+        $this->getJson(self::OWNER_REQUESTS.'?kind=viewing', $this->scope())->assertOk()
+            ->assertJsonPath('summary.today', 0)->assertJsonPath('summary.tomorrow', 1);
+        $this->ownerAction($id, 'cancel')->assertOk()->assertJsonPath('data.status', 'cancelled');
     }
 
     public function test_viewing_reschedule_and_completed_visit_do_not_reserve_space(): void
@@ -118,6 +237,31 @@ class RoomMarketplaceTest extends TestCase
         ]);
         $this->assertDatabaseCount('occupancies', 0);
         $this->getJson(self::USER_LISTINGS.'/'.$listing)->assertOk()->assertJsonPath('data.spots', 1);
+    }
+
+    public function test_tenant_can_request_a_new_time_and_contact_the_owner_after_confirmation(): void
+    {
+        DB::table('rental_properties')->where('id', $this->property)->update(['phone' => '0900000123']);
+        $roomId = $this->room();
+        $listing = $this->listing($roomId);
+        $user = User::factory()->create(['role' => 'tenant']);
+        $id = $this->actingAs($user)->postJson(self::USER_LISTINGS.'/'.$listing.'/requests', $this->requestData('viewing'))
+            ->assertCreated()->json('data.id');
+        $this->getJson(self::USER_REQUESTS)->assertOk()->assertJsonPath('data.0.owner_phone', null);
+        $this->ownerAction($id, 'confirm', ['owner_note' => 'Hẹn tại cổng'])->assertOk();
+        $this->actingAs($user)->getJson(self::USER_REQUESTS)->assertOk()
+            ->assertJsonPath('data.0.owner_phone', '0900000123')
+            ->assertJsonPath('data.0.room_number', DB::table('rooms')->where('id', $roomId)->value('room_number'))
+            ->assertJsonPath('data.0.property_name', 'Khu A');
+
+        $path = self::USER_REQUESTS.'/'.$id;
+        $change = ['action' => 'reschedule', 'preferred_at' => '2026-11-22 10:00:00'];
+        $this->actingAs(User::factory()->create(['role' => 'tenant']))->putJson($path, $change)->assertNotFound();
+        $this->actingAs($user)->putJson($path, ['action' => 'reschedule', 'preferred_at' => '2026-11-15 10:00:00'])->assertUnprocessable();
+        $this->putJson($path, $change)->assertOk()->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.preferred_at', $change['preferred_at'])
+            ->assertJsonPath('data.appointment_at', null)->assertJsonPath('data.owner_note', null);
+        $this->ownerAction($id, 'confirm')->assertOk()->assertJsonPath('data.appointment_at', $change['preferred_at']);
     }
 
     public function test_move_in_automatically_approves_and_rechecks_room_capacity_before_creating_records(): void
@@ -180,6 +324,43 @@ class RoomMarketplaceTest extends TestCase
         $this->actingAs($user)->getJson('/api/marketplace/requests')->assertOk()
             ->assertJsonPath('data.0.status', 'moved_in')
             ->assertJsonPath('data.0.occupancy_id', $occupancy);
+    }
+
+    public function test_new_move_in_applies_basic_services_and_keeps_the_resident_name(): void
+    {
+        app(PropertyContext::class)->run($this->property, function () {
+            foreach ([
+                ['DIEN', 'Điện sinh hoạt', 'kWh', 'metered', '2300'],
+                ['NUOC', 'Nước sinh hoạt', 'm³', 'metered', '10000'],
+                ['MANG', 'Internet', 'tháng', 'per_room', '80000'],
+                ['DIEN_KHAC', 'Điện khu phụ', 'kWh', 'metered', '2500'],
+            ] as [$code, $name, $unit, $method, $price]) {
+                \App\Models\Service::create([
+                    'service_code' => $code, 'name' => $name, 'unit' => $unit,
+                    'billing_method' => $method, 'default_unit_price' => $price, 'is_active' => true,
+                ]);
+            }
+        });
+        $listing = $this->listing($this->room());
+        $tenant = User::factory()->create(['role' => 'tenant']);
+        $request = $this->rentalRequest($tenant, $listing);
+        $this->actingAs($this->owner);
+        $options = ['confirm_rental' => true];
+        $stay = $this->moveIn($request, $options)->assertOk()->json('data.occupancy_id');
+        $this->moveIn($request, $options)->assertOk()->assertJsonPath('data.occupancy_id', $stay);
+
+        $details = $this->getJson('/api/owner/occupancies/'.$stay, $this->scope())->assertOk()
+            ->assertJsonPath('data.members.0.tenant.full_name', 'Khách '.$tenant->id)
+            ->assertJsonPath('data.representatives.0.tenant.full_name', 'Khách '.$tenant->id)
+            ->assertJsonCount(2, 'data.services')->json('data');
+        $services = collect($details['services'])->keyBy('service.service_code');
+        $this->assertEqualsCanonicalizing(['DIEN', 'NUOC'], $services->keys()->all());
+        $this->assertSame('2300.0000', $services['DIEN']['unit_price']);
+        $this->assertSame('10000.0000', $services['NUOC']['unit_price']);
+        foreach ($services as $service) {
+            $this->assertSame('metered', $service['billing_method']);
+            $this->assertSame($details['started_at'], $service['effective_from']);
+        }
     }
 
     public function test_confirming_now_finishes_an_accepted_request_using_the_server_time(): void

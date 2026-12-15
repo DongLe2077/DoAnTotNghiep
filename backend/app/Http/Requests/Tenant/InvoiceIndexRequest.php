@@ -8,7 +8,12 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class InvoiceIndexRequest extends FormRequest
 {
-    use InvoiceFilterRules;
+    use InvoiceFilterRules { rules as private invoiceRules; }
+
+    public function rules(): array
+    {
+        return $this->invoiceRules() + ['q' => ['sometimes', 'string', 'max:100']];
+    }
 
     public function authorize(): bool
     {

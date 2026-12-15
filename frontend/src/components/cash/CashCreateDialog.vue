@@ -113,7 +113,7 @@ function abandon() {
     <form v-else id="cash-create-form" class="form-grid" @submit.prevent="prepare">
       <fieldset :disabled="client.busy.value || Boolean(storageError)" class="form-grid">
         <label class="select-field">Loại khoản thu chi<select v-model="form.transaction_type" class="ui-select" name="transaction_type"><option value="expense">Chi phí</option><option value="other_income">Thu khác</option></select></label>
-        <OwnerField v-model="form.amount" label="Số tiền (VNĐ)" name="amount" :errors="client.errors.value" hint="Nhập số dương, không dùng dấu phân cách hàng nghìn. Ví dụ: 150000 hoặc 150000.50." required :max-length="19" />
+        <OwnerField min="0.01" currency v-model="form.amount" label="Số tiền (VNĐ)" name="amount" :errors="client.errors.value" hint="Nhập số tiền theo đơn vị đồng." required :max-length="19" />
         <OwnerField v-model="form.occurred_at" label="Thời điểm phát sinh (giờ Việt Nam)" name="occurred_at" type="datetime-local" step="1" :max="localEventTime()" :errors="client.errors.value" required />
         <OwnerField v-model="form.description" label="Nội dung thu chi" name="description" :errors="client.errors.value" :max-length="255" required />
         <OwnerField v-model="form.reason" label="Ghi chú ghi nhận" name="reason" :errors="client.errors.value" :max-length="1000" />

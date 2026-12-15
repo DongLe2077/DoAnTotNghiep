@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { dashboardInvoiceMonth } from '../../src/lib/charts'
 test.describe.configure({ timeout: 70_000 })
 test.beforeEach(({ page }) => { page.setDefaultTimeout(15_000) })
 const screenshots = resolve(process.cwd(), '.cache/e2e/screenshots')
@@ -62,7 +63,7 @@ test('CT5 receivables offer invoice/room/group views and preserve the month when
   const group = (await (await page.request.get('/api/owner/receivables/groups?group_by=rental_group')).json()).data[0]
   await expect(page.getByRole('heading', { name: `Nhóm thuê ${group.group_label}`, exact: true })).toBeVisible()
   await page.screenshot({ path: resolve(screenshots, 'ct5-receivables.png'), animations: 'disabled' })
-  await page.getByRole('link', { name: 'Xem các hóa đơn trong phạm vi →', exact: true }).first().click()
+  await page.getByRole('link', { name: `Xem chi tiết công nợ Nhóm thuê ${group.group_label}`, exact: true }).click()
   await expect(page).toHaveURL(/\/owner\/invoices\?rental_group_id=/)
   await page.goto('/owner/receivables')
   await page.getByLabel('Kỳ hóa đơn', { exact: false }).fill('1900-01')
@@ -109,9 +110,11 @@ test('CT8 interactive invoice/cash charts match the API, preserve drill-down mon
   await page.getByRole('button', { name: 'Cập nhật', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Thống kê trực quan', exact: true })).toBeVisible()
   const data = (await (await page.request.get(`/api/owner/dashboard?month=${month}`)).json()).data
-  const donut = page.getByRole('article', { name: 'Trạng thái hóa đơn', exact: true })
+  const invoiceMonth = dashboardInvoiceMonth(month, serverNow.slice(0, 7))
+  const invoiceReport = (await (await page.request.get(`/api/owner/receivables/summary?billing_month=${invoiceMonth}`)).json()).data
+  const invoiceChart = page.getByRole('article', { name: 'Trạng thái hóa đơn', exact: true })
   for (const [label, key] of [['Đã thu đủ', 'paid_count'], ['Thu một phần', 'partially_paid_count'], ['Chưa thu', 'unpaid_count'], ['Cần đối chiếu', 'inconsistent_count']]) {
-    await expect(donut.getByRole('link', { name: `${label} ${data.invoices[key]}`, exact: true })).toBeVisible()
+    await expect(invoiceChart.getByRole('link', { name: `${label} ${invoiceReport[key]}`, exact: true })).toBeVisible()
   }
   const chart = page.locator('.trend-chart')
   await expect(chart).toBeHidden()
@@ -137,7 +140,7 @@ test('CT8 interactive invoice/cash charts match the API, preserve drill-down mon
   await expect(page.getByLabel('Tháng phát sinh', { exact: true })).toHaveValue(month)
   await page.goto('/owner')
   await page.getByRole('article', { name: 'Trạng thái hóa đơn', exact: true }).getByRole('link', { name: /^Thu một phần/ }).click()
-  await expect(page).toHaveURL(`/owner/invoices?billing_month=${month}&payment_status=partially_paid`)
+  await expect(page).toHaveURL(`/owner/invoices?billing_month=${invoiceMonth}&payment_status=partially_paid`)
   await page.goto('/owner')
   await page.getByRole('heading', { name: 'Thống kê trực quan', exact: true }).waitFor()
   for (const width of [360, 768, 1024]) { await page.setViewportSize({ width, height: 900 }); await noOverflow(page) }

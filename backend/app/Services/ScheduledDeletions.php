@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
 class ScheduledDeletions
@@ -90,6 +91,44 @@ class ScheduledDeletions
         }
 
         $this->purge($work, $confirmation);
+    }
+
+    public function previewBatch(): array
+    {
+        $eligible = [];
+        $blocked = [];
+        foreach (ScheduledDeletion::query()->orderBy('id')->get(['id', 'label']) as $job) {
+            try {
+                $eligible[] = ['id' => $job->id] + $this->previewPurge($job->id);
+            } catch (HttpExceptionInterface $error) {
+                if (! in_array($error->getStatusCode(), [404, 409], true)) {
+                    throw $error;
+                }
+                $blocked[] = ['id' => $job->id, 'label' => $job->label, 'reason' => $error->getMessage()];
+            }
+        }
+
+        return ['eligible' => $eligible, 'blocked' => $blocked];
+    }
+
+    public function purgeBatch(array $jobs): array
+    {
+        $deleted = [];
+        $blocked = [];
+        foreach ($jobs as $job) {
+            $id = (int) $job['id'];
+            try {
+                $this->purgeNow($id, $job['confirmation']);
+                $deleted[] = $id;
+            } catch (HttpExceptionInterface $error) {
+                if (! in_array($error->getStatusCode(), [404, 409], true)) {
+                    throw $error;
+                }
+                $blocked[] = ['id' => $id, 'reason' => $error->getMessage()];
+            }
+        }
+
+        return ['deleted' => $deleted, 'blocked' => $blocked];
     }
 
     public function cancel(int $jobId): void

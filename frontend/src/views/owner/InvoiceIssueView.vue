@@ -252,7 +252,7 @@ onBeforeUnmount(() => { alive = false; sequence++; detailSequence++ })
     <div v-if="message" ref="statusMessage" class="issue-feedback" tabindex="-1">
       <UiNotice tone="warning">{{ message }}</UiNotice>
     </div>
-    <form class="record-card form-grid" @submit.prevent="calculate">
+    <form class="record-card form-grid invoice-issue-form" @submit.prevent="calculate">
       <fieldset class="form-grid" :disabled="client.busy.value || reviewing">
         <label class="select-field">
           Loại hóa đơn

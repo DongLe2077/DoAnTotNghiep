@@ -24,6 +24,10 @@ class RoomController extends Controller
         if (isset($filters['q']) && $filters['q'] !== '') {
             $query->where('rooms.room_number', 'like', '%'.$filters['q'].'%');
         }
+        if (isset($filters['area']) && $filters['area'] !== '') {
+            $area = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $filters['area']);
+            $query->whereRaw("rooms.area_label LIKE ? ESCAPE '!'", ['%'.$area.'%']);
+        }
         if (isset($filters['operational_status'])) {
             $query->where('rooms.operational_status', $filters['operational_status']);
         }

@@ -19,6 +19,7 @@ class OccupancyServiceResource extends JsonResource
             'unit_price' => $this->unit_price,
             'unit' => $this->unit,
             'billing_method' => $this->billing_method,
+            'latest_meter_value' => $this->when($this->billing_method === 'metered' && array_key_exists('latest_meter_value', $this->getAttributes()), fn () => $this->latest_meter_value),
             'is_active' => $this->effective_until === null,
         ];
     }

@@ -19,6 +19,7 @@ class InvoiceController extends Controller
         $filters = $request->validated();
 
         return InvoiceResource::collection($this->queries->query($filters, $request->user('web')->id)
+            ->withMax(['payments as latest_paid_at' => fn ($payments) => $payments->effective()], 'paid_at')
             ->orderByDesc('invoices.billing_month')->orderByDesc('invoices.id')->paginate($filters['per_page'] ?? 15)->withQueryString());
     }
 

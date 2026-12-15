@@ -10,7 +10,7 @@ export function createMobileGateway({ directory, backendPort = 18003, getOrigin,
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'same-origin')
     res.setHeader('Cache-Control', 'no-store')
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://*.pusher.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'")
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; connect-src 'self' wss://*.pusher.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'")
     const reply = (status, message) => { if (res.headersSent) return; res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(message) }
     const origin = getOrigin(), host = origin ? new URL(origin).host : null
     if (![host, '127.0.0.1:5176', 'localhost:5176'].filter(Boolean).includes(req.headers.host)) return reply(421, 'Địa chỉ thử không hợp lệ.')

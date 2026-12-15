@@ -32,8 +32,22 @@ class InvoiceQueries
                 $query->whereHas('occupancy', fn ($occupancy) => $occupancy->where($field, $filters[$field]));
             }
         }
+        if (($search = trim($filters['q'] ?? '')) !== '') {
+            $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
+            $query->where(function ($match) use ($pattern, $tenantUserId) {
+                $match->whereRaw("invoices.invoice_number LIKE ? ESCAPE '!'", [$pattern])
+                    ->orWhereHas('occupancy.room', fn ($room) => $room->whereRaw("room_number LIKE ? ESCAPE '!'", [$pattern]))
+                    ->orWhereHas('occupancy.rentalGroup', fn ($group) => $group->whereRaw("group_code LIKE ? ESCAPE '!'", [$pattern]));
+                if ($tenantUserId === null) {
+                    $match->orWhereHas('representativeAssignment.tenantStay.tenant', fn ($tenant) => $tenant->whereRaw("full_name LIKE ? ESCAPE '!'", [$pattern]));
+                }
+            });
+        }
         if (isset($filters['payment_status'])) {
             $query->where('balances.payment_status', $filters['payment_status']);
+        }
+        if (! empty($filters['collectible'])) {
+            $query->whereIn('balances.payment_status', ['unpaid', 'partially_paid'])->where('balances.outstanding_amount', '>', 0);
         }
         if (isset($filters['due_status'])) {
             $query->whereIn('balances.payment_status', ['unpaid', 'partially_paid'])->where('balances.outstanding_amount', '>', 0);

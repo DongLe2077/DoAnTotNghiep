@@ -198,6 +198,19 @@ class AppNotificationsTest extends TestCase
         $this->artisan('rental:remind-invoices', ['--billing-month' => '2026-13'])->assertFailed();
     }
 
+    public function test_owner_batch_reminder_applies_the_filters_and_reuses_the_daily_deduplication(): void
+    {
+        $invoice = $this->invoice();
+        $invoice->update(['due_date' => '2026-03-05']);
+        $url = '/api/owner/receivables/reminders';
+        $scope = ['room_id' => $this->occupancy->room_id, 'due_status' => 'overdue'];
+        $this->postJson($url, $scope + ['billing_month' => '2026-02'])->assertOk()->assertJsonPath('data.candidates', 0);
+        $this->postJson($url, $scope)->assertOk()->assertJsonPath('data.created', 1);
+        $this->postJson($url, $scope)->assertOk()->assertJsonPath('data.created', 0)->assertJsonPath('data.replayed', 1);
+        $this->assertDatabaseCount('app_notifications', 1);
+        $this->actingAs($this->author, 'web')->postJson($url, $scope)->assertForbidden();
+    }
+
     public function test_inbox_filters_authentication_csrf_and_owner_only_reminder(): void
     {
         $invoice = $this->invoice();

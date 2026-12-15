@@ -42,5 +42,7 @@ export interface OutstandingInvoice {
 }
 export interface ReceivableGroup {
   group_by: 'room' | 'rental_group'; group_id: number; group_label: string; invoice_count: number
+  first_billing_month: string; last_billing_month: string; representative_name: string | null
+  due_status: string; overdue_days: number
   total_amount: string; paid_amount: string; outstanding_amount: string
 }

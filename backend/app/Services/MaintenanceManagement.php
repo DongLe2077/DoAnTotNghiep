@@ -13,6 +13,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class MaintenanceManagement
 {
@@ -87,24 +88,58 @@ class MaintenanceManagement
             $representative = RepresentativeAssignment::query()->where('occupancy_id', $occupancy->id)
                 ->where('tenant_stay_id', $stay->id)->whereNull('ended_at')->where('started_at', '<=', $at)->lockForUpdate()->first();
             abort_if($representative === null, 404);
-            $open = $occupancy->maintenanceRequests()->where('submitted_by', $account->id)
-                ->whereIn('status', ['submitted', 'in_progress'])->orderBy('id')->lockForUpdate()->get();
-            $existing = $open->first(fn ($report) => $report->title === $data['title'] && $report->description === $data['description']);
-            if ($existing !== null) {
-                return ['request' => $existing, 'replayed' => true];
+            $result = $this->recordReport($occupancy, $representative, $data, $account);
+            if (! $result['replayed']) {
+                $this->notifications->maintenanceSubmitted($result['request']);
             }
-            $report = MaintenanceRequest::create([
-                'occupancy_id' => $occupancy->id, 'submitted_by' => $account->id,
-                'representative_assignment_id' => $representative->id,
-                'title' => $data['title'], 'description' => $data['description'],
-                'status' => 'submitted', 'resolution' => null,
-            ]);
-            $report->refresh();
-            $this->recordHistory($report, 'submitted', null, null, $account, $report->submitted_at);
-            $this->notifications->maintenanceSubmitted($report);
 
-            return ['request' => $report->refresh(), 'replayed' => false];
+            return $result;
         }, 3);
+    }
+
+    /** @return array{request: MaintenanceRequest, replayed: bool} */
+    public function submitByOwner(array $data, User $actor): array
+    {
+        return DB::transaction(function () use ($data, $actor) {
+            $room = Room::query()->lockForUpdate()->findOrFail($data['room_id']);
+            $at = now()->startOfSecond();
+            $context = Occupancy::query()->where('room_id', $room->id)->whereNull('ended_at')->where('started_at', '<=', $at)->first();
+            if ($context === null) {
+                throw ValidationException::withMessages(['room_id' => 'Phòng cần có đợt thuê đang hoạt động.']);
+            }
+            $occupancy = $this->lockContext($context);
+            $account = User::query()->lockForUpdate()->findOrFail($actor->id);
+            abort_unless($account->is_active && $account->hasRole(User::ROLE_OWNER), 403);
+            $representative = $occupancy->representativeAssignments()->whereNull('ended_at')->where('started_at', '<=', $at)
+                ->whereHas('tenantStay', fn ($query) => $query->whereColumn('tenant_stays.occupancy_id', 'representative_assignments.occupancy_id')
+                    ->whereNull('moved_out_at')->where('moved_in_at', '<=', $at))
+                ->lockForUpdate()->first();
+            if ($representative === null) {
+                throw ValidationException::withMessages(['room_id' => 'Đợt thuê cần có người đại diện đang ở.']);
+            }
+
+            return $this->recordReport($occupancy, $representative, $data, $account);
+        }, 3);
+    }
+
+    /** @return array{request: MaintenanceRequest, replayed: bool} */
+    private function recordReport(Occupancy $occupancy, RepresentativeAssignment $representative, array $data, User $actor): array
+    {
+        $existing = $occupancy->maintenanceRequests()->where('submitted_by', $actor->id)
+            ->whereIn('status', ['submitted', 'in_progress'])->orderBy('id')->lockForUpdate()->get()
+            ->first(fn ($report) => $report->title === $data['title'] && $report->description === $data['description']);
+        if ($existing !== null) {
+            return ['request' => $existing, 'replayed' => true];
+        }
+        $report = MaintenanceRequest::create([
+            'occupancy_id' => $occupancy->id, 'submitted_by' => $actor->id,
+            'representative_assignment_id' => $representative->id,
+            'title' => $data['title'], 'description' => $data['description'],
+            'status' => 'submitted', 'resolution' => null,
+        ])->refresh();
+        $this->recordHistory($report, 'submitted', null, null, $actor, $report->submitted_at);
+
+        return ['request' => $report, 'replayed' => false];
     }
 
     public function process(MaintenanceRequest $report, array $data, User $actor): MaintenanceRequest
@@ -136,7 +171,9 @@ class MaintenanceManagement
             $locked->revision++;
             $locked->save();
             $this->recordHistory($locked, 'updated', $beforeStatus, $beforeResolution, $account, now()->startOfSecond());
-            $this->notifications->maintenanceUpdated($locked);
+            if ($locked->submitted_by !== $account->id) {
+                $this->notifications->maintenanceUpdated($locked);
+            }
 
             return $locked->refresh();
         }, 3);

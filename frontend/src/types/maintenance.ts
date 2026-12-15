@@ -25,6 +25,7 @@ export interface MaintenanceRequest {
   room: { id: number; room_number: string }
   group: { id: number; group_code: string }
   reporter: { id: number; full_name: string; phone_number: string } | null
+  reported_by_owner?: boolean
   title: string
   description: string
   status: MaintenanceStatus

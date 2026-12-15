@@ -1,24 +1,19 @@
 <script setup lang="ts">
 import { useLiveRefresh } from '@/composables/useLiveRefresh'
-import { onMounted, ref, watch } from 'vue'
+import { onMounted, ref } from 'vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import OwnerPager from '@/components/owner/OwnerPager.vue'
+import PropertyInviteForm from './PropertyInviteForm.vue'
 import { api, prepareCsrf, toApiError } from '@/lib/api'
 import { formatDateTime } from '@/lib/notifications'
 import { invitationLabels, joinLabels, type JoinRequest, type Paged } from '@/types/property-onboarding'
 
 const emit = defineEmits<{ refreshed: [] }>()
-const code = ref('')
-const preview = ref<{ property_name: string; code: string } | null>(null)
 const history = ref<Paged<JoinRequest> | null>(null)
-const error = ref('')
 const historyError = ref('')
-const notice = ref('')
 const busy = ref(false)
 const loading = ref(false)
-
-watch(code, () => { preview.value = null; error.value = '' })
 
 let historyVersion = 0
 async function refresh(page = 1, notifyParent = true, background = false) {
@@ -42,41 +37,6 @@ async function refresh(page = 1, notifyParent = true, background = false) {
   }
 }
 
-async function lookup() {
-  if (busy.value || !code.value.trim()) return
-  busy.value = true
-  error.value = ''
-  notice.value = ''
-  const submittedCode = code.value.trim()
-  try {
-    await prepareCsrf()
-    const response = await api.post<{ data: { property_name: string } }>('/properties/join-preview', { code: submittedCode })
-    if (code.value.trim() === submittedCode) preview.value = { ...response.data.data, code: submittedCode }
-  } catch (e) {
-    error.value = toApiError(e).message
-  } finally {
-    busy.value = false
-  }
-}
-
-async function join() {
-  if (busy.value || !preview.value) return
-  busy.value = true
-  error.value = ''
-  try {
-    await prepareCsrf()
-    await api.post('/properties/join-requests', { code: preview.value.code })
-    code.value = ''
-    preview.value = null
-    notice.value = 'Đã gửi yêu cầu. Bạn có thể theo dõi kết quả duyệt bên dưới.'
-    await refresh()
-  } catch (e) {
-    error.value = toApiError(e).message
-  } finally {
-    busy.value = false
-  }
-}
-
 async function withdraw(id: number) {
   if (busy.value) return
   busy.value = true
@@ -97,24 +57,7 @@ useLiveRefresh('user', () => !loading.value && !busy.value ? refresh(history.val
 </script>
 
 <template>
-  <section id="join-property" class="record-card form-grid">
-    <div>
-      <h2>Nhập mã mời</h2>
-      <p class="help-text">Dùng mã do chủ trọ gửi để xin tham gia khu trọ.</p>
-    </div>
-    <form class="form-grid invitation-form" @submit.prevent="lookup">
-      <label for="invite-code">Mã mời
-        <input id="invite-code" v-model="code" class="ui-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64" required :disabled="busy" placeholder="Dán mã do chủ trọ gửi" />
-      </label>
-      <UiButton type="submit" variant="secondary" :loading="busy && !preview">Kiểm tra mã</UiButton>
-    </form>
-    <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-    <div v-if="preview" class="invite-preview">
-      <div><strong>{{ preview.property_name }}</strong><p class="help-text">Nếu đúng khu trọ, hãy gửi yêu cầu để chủ trọ duyệt.</p></div>
-      <UiButton :loading="busy" @click="join">Gửi yêu cầu tham gia</UiButton>
-    </div>
-    <p v-if="notice" role="status">{{ notice }}</p>
-  </section>
+  <PropertyInviteForm @joined="refresh()" />
 
   <section class="record-card form-grid">
     <div class="history-heading">
@@ -143,10 +86,6 @@ useLiveRefresh('user', () => !loading.value && !busy.value ? refresh(history.val
 
 <style scoped>
 h2 { margin: 0; }
-.invitation-form, .invite-preview, .history-heading { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
-.invitation-form label { display: grid; gap: 6px; flex: 1 1 220px; min-width: 0; }
-.invite-preview { align-items: center; background: var(--color-primary-soft); border-radius: var(--radius-control); padding: 15px; }
-.invite-preview p { margin-bottom: 0; }
-.history-heading { align-items: center; }
+.history-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
 .detail-items li { padding: 12px 0; }
 </style>

@@ -78,6 +78,26 @@ class InvoiceAccessTest extends TestCase
         $this->deleteJson('/api/owner/invoices/'.$own->id.'/access')->assertForbidden();
     }
 
+    public function test_tenant_search_is_scoped_to_visible_invoices_and_returns_the_payment_date(): void
+    {
+        [$own, $user, $assignment] = $this->invoice();
+        [$other] = $this->invoice();
+        $this->grant($own, $user, $assignment);
+        $assignment->tenantStay->tenant->update(['full_name' => 'RepresentativeOnlySearch']);
+        Payment::create(['invoice_id' => $own->id, 'amount' => '3000000', 'paid_at' => '2026-02-01',
+            'payment_method' => 'cash', 'idempotency_key' => 'search-paid', 'recorded_by' => $this->owner->id]);
+        $this->getJson('/api/owner/invoices?q=RepresentativeOnlySearch')->assertOk()->assertJsonCount(1, 'data');
+
+        $this->actingAs($user, 'web');
+        $this->getJson('/api/tenant/invoices?q='.urlencode($own->occupancy->room->room_number).'&payment_status=paid')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $own->id)
+            ->assertJsonPath('data.0.latest_paid_at', '2026-02-01 00:00:00');
+        foreach ([$other->invoice_number, 'RepresentativeOnlySearch', '%'] as $search) {
+            $this->getJson('/api/tenant/invoices?q='.urlencode($search))->assertOk()->assertJsonCount(0, 'data');
+        }
+        $this->getJson('/api/tenant/invoices?q='.str_repeat('x', 101))->assertUnprocessable()->assertJsonValidationErrors('q');
+    }
+
     public function test_representative_membership_does_not_implicitly_grant_an_invoice(): void
     {
         [$invoice, $user] = $this->invoice();

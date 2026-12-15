@@ -15,6 +15,7 @@ class CashTransactionIndexRequest extends OwnerRequest
             'state' => ['sometimes', Rule::in(['active', 'deleted', 'all'])],
             'transaction_type' => ['sometimes', Rule::in(['other_income', 'expense'])],
             'q' => ['sometimes', 'string', 'max:255'],
+            'sort' => ['sometimes', Rule::in(['newest', 'oldest'])],
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'between:1,100'],
         ];

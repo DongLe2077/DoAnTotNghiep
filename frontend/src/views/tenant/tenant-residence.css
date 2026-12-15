@@ -1,0 +1,146 @@
+.tenant-residence {
+  width: min(100%, 1004px);
+  margin: 0 auto;
+  padding-bottom: 32px;
+}
+.residence-intro, .residence-card-heading, .residence-actions, .residence-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.residence-intro {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  margin-bottom: 26px;
+}
+.tenant-property .residence-intro { align-items: flex-end; }
+.residence-intro h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 7px;
+  font-size: clamp(27px, 4vw, 34px);
+  letter-spacing: -.04em;
+  line-height: 1.15;
+}
+.tenant-room .residence-intro h1 { font-size: clamp(26px, 4vw, 30px); }
+.residence-intro h1 svg { width: 27px; height: 27px; }
+.residence-intro p { margin: 0; color: var(--color-text-secondary); font-size: 14px; }
+.residence-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+.residence-kicker svg { width: 14px; height: 14px; }
+.residence-actions, .residence-card-actions { flex-wrap: wrap; }
+.residence-actions .rb7-action, .residence-card-actions :is(.rb7-action, .record-link) { gap: 7px; }
+.residence-stack { display: grid; gap: 20px; }
+.residence-stack :deep(.ui-notice) { margin: 0; }
+.residence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.tenant-room .residence-grid { align-items: start; }
+.residence-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(15px, 2vw, 22px);
+  border: 1px solid var(--color-border);
+  border-radius: 13px;
+  background: var(--color-surface);
+  box-shadow: 0 2px 6px rgb(25 41 64 / 4%);
+  overflow-wrap: anywhere;
+}
+.tenant-property .residence-card { min-height: 328px; gap: 0; }
+.residence-card-heading { align-items: flex-start; }
+.residence-card-heading h2 { margin: 0; font-size: 18px; line-height: 1.3; letter-spacing: -.02em; }
+.residence-card-heading > svg { width: 21px; height: 21px; color: var(--color-text-secondary); }
+.residence-card-actions { margin-top: auto; }
+.tenant-property .residence-card > header { padding-bottom: 16px; border-bottom: 1px solid var(--color-border); }
+.tenant-property .residence-card > header p { margin: 3px 0 0; color: var(--color-text-secondary); font-size: 13px; }
+.tenant-property .residence-card-actions { padding-top: 14px; border-top: 1px solid var(--color-border); }
+.tenant-property .residence-card-actions :is(.rb7-action, .record-link) { min-height: 38px; }
+.property-photo { display: block; width: 100%; max-height: 190px; object-fit: cover; border-radius: 8px; }
+.tenant-property .property-photo { margin-top: 14px; }
+.residence-facts { display: grid; margin: 0; color: var(--color-text); font-size: 14px; }
+.residence-facts > div {
+  display: grid;
+  grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding-block: 7px;
+}
+.residence-facts dt { display: inline-flex; align-items: center; gap: 8px; color: var(--color-text-secondary); }
+.residence-facts dd { margin: 0; text-align: end; }
+.residence-facts dd a { color: inherit; text-underline-offset: 3px; }
+.residence-facts .property-map { display: flex; justify-content: flex-end; align-items: center; gap: 4px; color: var(--color-primary); font-size: 12px; }
+.property-map svg { width: 12px; height: 12px; }
+.property-facts { padding-block: 9px; }
+.property-status { display: grid; justify-items: start; gap: 6px; }
+.property-status .ui-badge, .residence-room-hero .ui-badge { border-radius: 999px; }
+.property-status .ui-badge :deep(> span) { display: none; }
+.property-status .ui-badge svg { width: 14px; height: 14px; }
+.property-current { display: grid; gap: 5px; margin: 17px 0 18px; }
+.property-current h3 { margin: 0; font-size: 24px; letter-spacing: -.03em; }
+.property-current p { margin: 0; color: var(--color-text-secondary); font-size: 14px; }
+.property-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 13px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: #f2f5f9;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.property-notice > svg { margin-top: 3px; color: var(--color-primary); }
+.property-notice p { margin: 0; }
+.property-notice a { color: var(--color-primary); font-weight: 650; text-underline-offset: 3px; }
+.property-notice a svg { vertical-align: -.16em; }
+.residence-room-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 14px;
+  padding: clamp(16px, 2.5vw, 24px);
+  border: 1px solid #33445b;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 40% 110%, #243a51, transparent 85%), linear-gradient(115deg, #121b2a, #1b2c40);
+  box-shadow: 0 8px 18px rgb(23 34 50 / 10%);
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.residence-room-hero .ui-badge { color: #d3f6ea; background: #17624f; }
+.residence-room-hero h2 { display: flex; align-items: center; gap: 9px; margin: 8px 0 3px; font-size: clamp(24px, 4vw, 29px); letter-spacing: -.04em; }
+.residence-room-hero h2 svg { width: 23px; height: 23px; }
+.residence-room-hero p, .residence-rent span { margin: 0; color: #ced7e3; font-size: 14px; }
+.residence-rent { display: grid; justify-self: end; text-align: right; }
+.residence-rent strong { color: #fff; font-size: clamp(24px, 4vw, 32px); line-height: 1.25; letter-spacing: -.035em; }
+.residence-services > div { grid-template-columns: minmax(0, 1fr) minmax(0, auto); padding-block: 10px; }
+.residence-services > div + div { border-top: 1px solid var(--color-border); }
+.residence-services strong { color: var(--color-primary); font-weight: 650; }
+.residence-services small { display: block; color: var(--color-text-secondary); font-size: 12px; }
+.residence-group { padding: 2px 7px; border-radius: 5px; background: var(--color-primary-soft); color: var(--color-primary); }
+.tenant-room :deep(.checkout-panel) { margin-top: 20px; }
+.tenant-room .workflow-disclosure { margin: 0; }
+
+@media (max-width: 730px) {
+  .residence-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .tenant-property .residence-card { min-height: 0; }
+  .tenant-property .residence-card-actions :is(.rb7-action, .record-link) { min-height: 44px; }
+}
+@media (max-width: 480px) {
+  .residence-room-hero { grid-template-columns: minmax(0, 1fr); }
+  .residence-rent { width: 100%; justify-self: start; padding-top: 12px; border-top: 1px solid #4a5566; text-align: start; }
+  .residence-intro { margin-bottom: 18px; }
+  .residence-facts > div { gap: 8px; }
+}

@@ -1,17 +1,27 @@
 <script setup lang="ts">
 import { useLiveRefresh } from '@/composables/useLiveRefresh'
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiNotice from '@/components/ui/UiNotice.vue'
 import UiPageState from '@/components/ui/UiPageState.vue'
 import DashboardCharts from '@/components/reporting/DashboardCharts.vue'
+import WorkspaceIcon from '@/components/ui/WorkspaceIcon.vue'
+import { useAuthStore } from '@/stores/auth'
 import { localEventTime, useOwnerApi } from '@/composables/useOwnerApi'
 import { formatMoney } from '@/lib/format'
+import { dashboardInvoiceMonth } from '@/lib/charts'
 import { formatDateTime } from '@/lib/notifications'
 import { toApiError } from '@/lib/api'
-import type { Dashboard } from '@/types/reporting'
+import type { Dashboard, InvoiceSummary } from '@/types/reporting'
 const { get } = useOwnerApi()
+const auth = useAuthStore()
+const propertyName = computed(() => auth.user?.properties?.find(property => property.id === auth.user?.property_id)?.name)
 const month = ref(localEventTime().slice(0, 7)), data = ref<Dashboard | null>(null), loading = ref(true), error = ref('')
+const monthLabel = computed(() => {
+  const [year, monthNumber] = month.value.split('-')
+  return monthNumber ? `Tháng ${Number(monthNumber)} năm ${year}` : ''
+})
+const invoicePeriod = ref<{ month: string; summary: InvoiceSummary } | null>(null)
 const reportedMonth = ref(month.value)
 let sequence = 0, alive = true
 onBeforeUnmount(() => { alive = false; sequence++ })
@@ -20,8 +30,16 @@ async function load(requested = month.value, background = false) {
   const current = ++sequence
   if (!background) { loading.value = true; error.value = '' }
   try {
-    const result = await get<{ data: Dashboard }>('/dashboard', { month: requested })
-    if (alive && current === sequence) { data.value = result.data; error.value = '' }
+    const invoiceMonth = dashboardInvoiceMonth(requested, localEventTime().slice(0, 7))
+    const [result, priorInvoices] = await Promise.all([
+      get<{ data: Dashboard }>('/dashboard', { month: requested }),
+      invoiceMonth === requested ? null : get<{ data: InvoiceSummary }>('/receivables/summary', { billing_month: invoiceMonth }),
+    ])
+    if (alive && current === sequence) {
+      data.value = result.data
+      invoicePeriod.value = { month: invoiceMonth, summary: priorInvoices?.data ?? result.data.invoices }
+      error.value = ''
+    }
   } catch (caught) {
     if (!alive || current !== sequence) return
     const failure = toApiError(caught)
@@ -37,26 +55,32 @@ useLiveRefresh('property', () => !loading.value ? load(reportedMonth.value, true
 </script>
 <template>
   <section class="management-page dashboard-page">
-    <header class="management-header workflow-header">
+    <header class="management-header workflow-header dashboard-heading">
       <div>
-        <span class="eyebrow">Không gian chủ trọ</span>
-        <h1>Tổng quan</h1>
+        <h1>Tổng quan hoạt động<template v-if="propertyName"> · {{ propertyName }}</template></h1>
         <p aria-live="polite">{{ loading && data ? `Đang tải số liệu mới. Bạn đang xem kỳ ${data.month}.` : 'Nắm tình hình phòng ở, thu chi và việc cần xử lý.' }}</p>
       </div>
       <form class="dashboard-period-filter" @submit.prevent="load()">
-        <label class="select-field">Tháng theo dõi<input v-model="month" type="month" class="ui-input" required /></label>
+        <div class="select-field dashboard-month">
+          <input v-model="month" type="month" class="ui-input" :class="{ 'month-localized': monthLabel }" aria-label="Tháng theo dõi" required />
+          <span v-if="monthLabel" class="dashboard-month-label" aria-hidden="true">{{ monthLabel }}</span>
+        </div>
         <UiButton type="submit" variant="secondary" :loading="loading">{{ loading ? 'Đang cập nhật…' : 'Cập nhật' }}</UiButton>
       </form>
     </header>
-    <p><RouterLink class="record-link" to="/owner/work">Xem việc cần làm →</RouterLink></p>
+    <div class="dashboard-actions">
+      <RouterLink class="dashboard-action dashboard-action--primary" to="/owner/work">Xem việc cần làm <WorkspaceIcon name="arrow-right" /></RouterLink>
+      <RouterLink class="dashboard-action" to="/owner/invoices/new"><WorkspaceIcon name="plus" /> Tạo hóa đơn</RouterLink>
+      <RouterLink class="dashboard-action" :to="{ path: '/owner/rooms', query: { create: '1' } }"><WorkspaceIcon name="plus" /> Thêm phòng</RouterLink>
+    </div>
     <UiPageState v-if="loading && !data" kind="loading" skeleton="dashboard" title="Đang tổng hợp thông tin…" />
     <UiPageState v-else-if="error" kind="error" :description="error"><UiButton @click="load()">Tải lại</UiButton></UiPageState>
-    <template v-else-if="data">
+    <template v-else-if="data && invoicePeriod">
       <UiNotice v-if="data.receivables.inconsistent_count" tone="warning" title="Có hóa đơn cần đối chiếu">
         {{ data.receivables.inconsistent_count }} hóa đơn chưa khớp số liệu. <RouterLink class="record-link" to="/owner/invoices?payment_status=inconsistent">Mở danh sách đối chiếu</RouterLink>
       </UiNotice>
 
-      <DashboardCharts :data="data" />
+      <DashboardCharts :data="data" :invoice-period="invoicePeriod" />
 
       <details v-if="data.room_details" class="workflow-disclosure">
         <summary>Phòng và số chỗ hiện tại</summary>
@@ -84,13 +108,13 @@ useLiveRefresh('property', () => !loading.value ? load(reportedMonth.value, true
         <summary>Xem số liệu chi tiết</summary>
         <div class="workflow-disclosure-body management-grid">
           <section>
-            <h3>Hóa đơn kỳ {{ data.month }}</h3>
+            <h3>Hóa đơn kỳ {{ invoicePeriod.month }}</h3>
             <dl class="record-facts">
-              <div><dt>Tổng tiền hợp lệ</dt><dd>{{ formatMoney(data.invoices.total_amount) }}</dd></div>
-              <div><dt>Đã thu đến hiện tại</dt><dd>{{ formatMoney(data.invoices.paid_amount) }}</dd></div>
-              <div><dt>Còn cần thu của kỳ này</dt><dd>{{ formatMoney(data.invoices.outstanding_amount) }}</dd></div>
+              <div><dt>Tổng tiền hợp lệ</dt><dd>{{ formatMoney(invoicePeriod.summary.total_amount) }}</dd></div>
+              <div><dt>Đã thu đến hiện tại</dt><dd>{{ formatMoney(invoicePeriod.summary.paid_amount) }}</dd></div>
+              <div><dt>Còn cần thu của kỳ này</dt><dd>{{ formatMoney(invoicePeriod.summary.outstanding_amount) }}</dd></div>
             </dl>
-            <RouterLink class="workflow-card-link" :to="{ path: '/owner/invoices', query: { billing_month: data.month } }">Xem hóa đơn kỳ này →</RouterLink>
+            <RouterLink class="workflow-card-link" :to="{ path: '/owner/invoices', query: { billing_month: invoicePeriod.month } }">Xem hóa đơn kỳ này →</RouterLink>
           </section>
           <section>
             <h3>Thu chi tháng {{ data.month }}</h3>
@@ -148,3 +172,25 @@ useLiveRefresh('property', () => !loading.value ? load(reportedMonth.value, true
     </template>
   </section>
 </template>
+
+<style scoped>
+.dashboard-page > .dashboard-heading { align-items: flex-start; margin-bottom: 0; gap: 14px; }
+.dashboard-page > .dashboard-heading h1 { font-size: clamp(20px, 2vw, 24px); line-height: 1.25; letter-spacing: -.025em; }
+.dashboard-period-filter { display: flex; flex: 0 1 auto; align-items: center; gap: 10px; }
+.dashboard-period-filter .ui-input { width: min(260px, 100%); height: 42px; min-height: 42px; }
+.dashboard-period-filter > button.ui-button { height: 42px; min-height: 42px; white-space: nowrap; }
+.dashboard-month { position: relative; }
+.dashboard-month-label { position: absolute; inset: 0 32px 0 13px; display: flex; align-items: center; pointer-events: none; font-size: 14px; }
+.dashboard-month:focus-within .dashboard-month-label { visibility: hidden; }
+.month-localized:not(:focus) { color: transparent; }
+.month-localized::-webkit-calendar-picker-indicator { opacity: 1; }
+.dashboard-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+.dashboard-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; padding: 8px 13px; border: 1px solid var(--color-input-border); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-primary); font-size: 14px; font-weight: 650; text-decoration: none; }
+.dashboard-action--primary { color: var(--color-action-text, #fff); background: var(--color-action); border-color: var(--color-action); }
+.dashboard-action:hover { box-shadow: 0 2px 5px #10254b1f; }
+@media (max-width: 700px) {
+  .dashboard-page > .dashboard-heading { display: grid; }
+  .dashboard-period-filter .select-field { flex: 1; max-width: 260px; min-width: 0; }
+  .dashboard-period-filter .ui-input { min-width: 0; }
+}
+</style>

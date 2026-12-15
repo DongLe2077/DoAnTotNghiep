@@ -28,6 +28,12 @@ export function chartAxis(scale: bigint) {
     return { position: Number(index) * 25, label: `${scaled / 10000n}${fraction ? ',' + fraction : ''}` }
   }) }
 }
+export function dashboardInvoiceMonth(selectedMonth: string, currentMonth: string): string {
+  if (selectedMonth !== currentMonth) return selectedMonth
+  const [year, month] = currentMonth.split('-').map(Number)
+  return new Date(Date.UTC(year!, month! - 2, 1)).toISOString().slice(0, 7)
+}
+
 export function chartMonth(month: string): string {
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? `${month.slice(5)}/${month.slice(0, 4)}` : '—'
 }

@@ -2,17 +2,20 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToProperty;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Room extends Model
 {
-    use \App\Models\Concerns\BelongsToProperty;
+    use BelongsToProperty;
 
     protected $table = 'rooms';
 
     protected $fillable = [
         'room_number',
+        'area_label',
+        'amenities',
         'capacity',
         'default_monthly_rent',
         'operational_status',

@@ -35,7 +35,8 @@ if (DB::getDriverName() !== 'sqlite' || DB::connection()->getDatabaseName() !== 
     throw new RuntimeException('Unexpected demo connection.');
 }
 DB::statement('PRAGMA busy_timeout = 5000');
-DB::statement('VACUUM INTO ?', [$root.'/demo-before-test-accounts-'.date('Ymd-His').'-'.bin2hex(random_bytes(3)).'.sqlite']);
+$backup = $root.'/demo-before-test-accounts-'.date('Ymd-His').'-'.bin2hex(random_bytes(3)).'.sqlite';
+DB::statement('VACUUM INTO ?', [$backup]);
 if (! Schema::hasColumn('invoices', 'due_date')) {
     DB::transaction(fn () => (require $backend.'/database/migrations/2026_10_23_000001_add_invoice_controls.php')->up());
 }
@@ -134,4 +135,7 @@ DB::transaction(function () use (&$newRoom, $accountsSeeded) {
     $newRoom = $room->room_number;
 });
 touch($accountsSeeded);
+if (getenv('E2E_DEMO_PROPERTY_WORKSPACE') === '1' && ! $mobileMode && getenv('E2E_PRESENTATION') !== '1') {
+    (require __DIR__.'/prepare-demo-workspace.php')($backend, $backup);
+}
 echo json_encode(['demo_accounts_ready' => true, 'created_sample_room' => $newRoom, 'existing_demo_data_retained' => true], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR).PHP_EOL;

@@ -49,10 +49,18 @@ class InvoiceControlsTest extends TestCase
         $this->travelTo(now()->setDate(2026, 3, 6)->startOfDay());
         $this->state($invoice)->assertJsonPath('data.due_status', 'overdue')->assertJsonPath('data.overdue_days', 1)->assertJsonPath('data.outstanding_amount', '200.20');
         $this->getJson('/api/owner/receivables/summary')->assertJsonPath('data.overdue_count', 1)->assertJsonPath('data.overdue_amount', '200.20');
+        $this->getJson('/api/owner/invoices/summary?'.http_build_query(['q' => $invoice->invoice_number]))
+            ->assertOk()->assertJsonPath('data.overdue.count', 1)->assertJsonPath('data.overdue.amount', '200.20')
+            ->assertJsonPath('data.open.count', 0)->assertJsonPath('data.paid.count', 0);
+        $this->getJson('/api/owner/invoices/summary?q=does-not-match')
+            ->assertOk()->assertJsonPath('data.overdue.count', 0);
         $this->getJson('/api/owner/receivables/groups?due_status=overdue&group_by=room')->assertJsonCount(1, 'data')->assertJsonPath('data.0.outstanding_amount', '200.20');
         $this->pay($invoice, '200.20')->assertCreated();
         $this->state($invoice)->assertJsonPath('data.due_status', 'paid');
         $this->getJson('/api/owner/receivables/summary')->assertJsonPath('data.overdue_count', 0)->assertJsonPath('data.overdue_amount', '0.00');
+        $this->getJson('/api/owner/invoices/summary')->assertOk()
+            ->assertJsonPath('data.overdue.count', 0)->assertJsonPath('data.paid.amount', '300.30');
+        $this->getJson('/api/owner/invoices?collectible=1')->assertOk()->assertJsonCount(0, 'data');
     }
 
     public function test_deadline_extension_is_audited_and_exact_retry_works_after_midnight(): void

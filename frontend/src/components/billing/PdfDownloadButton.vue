@@ -29,5 +29,5 @@ async function download() {
 }
 </script>
 
-<template><div class="pdf-download"><UiButton :variant="primary ? 'primary' : 'secondary'" :loading="busy" @click="download">{{ label }}</UiButton><p v-if="error" class="form-error" role="alert">{{ error }}</p></div></template>
+<template><div class="pdf-download"><UiButton :variant="primary ? 'primary' : 'secondary'" :loading="busy" @click="download"><slot />{{ label }}</UiButton><p v-if="error" class="form-error" role="alert">{{ error }}</p></div></template>
 <style scoped>.pdf-download { display: inline-grid; gap: 8px; min-width: 0; max-width: 100%; }.pdf-download p { margin: 0; max-width: 400px; font-size: 13px; }</style>

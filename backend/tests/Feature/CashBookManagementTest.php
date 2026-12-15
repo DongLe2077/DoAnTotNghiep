@@ -148,6 +148,20 @@ class CashBookManagementTest extends TestCase
         $this->getJson('/api/owner/cash-transactions?per_page=1')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('meta.total', 2);
     }
 
+    public function test_cash_flow_and_transactions_sort_across_pages_and_keep_the_receipts_room(): void
+    {
+        $payment = $this->receipt('100');
+        $first = $this->createEntry()->assertCreated()->json('data.id');
+        $second = $this->createEntry(['occurred_at' => '2026-03-02 10:00:00'])->assertCreated()->json('data.id');
+        $this->getJson('/api/owner/cash-flow?sort=oldest&per_page=1')->assertOk()
+            ->assertJsonPath('data.0.source_id', $payment->id)->assertJsonPath('data.0.room_number', 'C-1');
+        $this->getJson('/api/owner/cash-flow?sort=newest&per_page=1')->assertOk()
+            ->assertJsonPath('data.0.id', 'cash_transaction:'.$second);
+        $this->getJson('/api/owner/cash-transactions?sort=oldest&per_page=1')->assertOk()
+            ->assertJsonPath('data.0.id', $first);
+        $this->getJson('/api/owner/cash-flow?sort=invalid')->assertUnprocessable()->assertJsonValidationErrors('sort');
+    }
+
     public function test_summary_uses_only_money_actually_received_not_invoice_face_value(): void
     {
         $invoice = $this->invoice();

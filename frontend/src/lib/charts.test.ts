@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chartAxis, chartMonth, chartPercent, chartScale, minorUnits } from './charts'
+import { chartAxis, chartMonth, chartPercent, chartScale, dashboardInvoiceMonth, minorUnits } from './charts'
 describe('chart geometry preserves authoritative decimal amounts', () => {
   it('parses exact cents beyond the safe integer limit, including negative fractions', () => {
     expect(minorUnits('9007199254740993.99')).toBe(900719925474099399n)
@@ -24,6 +24,14 @@ describe('chart geometry preserves authoritative decimal amounts', () => {
       { position: 100, label: '5' }, { position: 75, label: '3,75' }, { position: 50, label: '2,5' },
       { position: 25, label: '1,25' }, { position: 0, label: '0' },
     ] })
+  })
+  it.each([
+    ['2026-12', '2026-12', '2026-11'],
+    ['2027-01', '2027-01', '2026-12'],
+    ['2026-10', '2026-12', '2026-10'],
+    ['2027-01', '2026-12', '2027-01'],
+  ])('selects the invoice period for %s during %s', (month, currentMonth, expected) => {
+    expect(dashboardInvoiceMonth(month, currentMonth)).toBe(expected)
   })
   it('labels months independently of browser timezone', () => {
     expect(chartMonth('2026-01')).toBe('01/2026')

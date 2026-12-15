@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
@@ -23,7 +23,8 @@ type RowState = 'idle' | 'saved' | 'replayed' | 'rejected' | 'conflict' | 'unkno
 interface Draft { row: BulkMeterRow; selected: boolean; start: string; end: string; previous: string; current: string; errors: Record<string, string[]>; state: RowState; message: string; stale: boolean; readingId: number | null }
 interface Result { key: string; label: string; state: RowState; message: string; readingId: number | null; occupancyId: number }
 const client = useOwnerApi(), auth = useAuthStore()
-const month = ref(previousMonth()), search = ref(''), loadedMonth = ref(month.value), loadedSearch = ref('')
+const requestedMonth = useRoute().query.billing_month
+const month = ref(typeof requestedMonth === 'string' && validMeterMonth(requestedMonth) ? requestedMonth : previousMonth()), search = ref(''), loadedMonth = ref(month.value), loadedSearch = ref('')
 const rows = ref<BulkMeterRow[]>([]), drafts = reactive<Record<string, Draft>>({}), loading = ref(false), loadError = ref(''), notice = ref('')
 const page = ref(1), last = ref(1), total = ref(0), pending = ref<PendingBulkMeter[]>([]), storageError = ref(''), invalidKeys = ref<string[]>([])
 const reviewing = ref(false), reviewed = ref<PendingBulkMeter[]>([]), confirmed = ref(false), sending = ref(false), recovering = ref(false), results = ref<Result[]>([])

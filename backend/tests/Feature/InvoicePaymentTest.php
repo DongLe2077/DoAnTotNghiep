@@ -63,6 +63,30 @@ class InvoicePaymentTest extends TestCase
         $this->assertSame(2, Payment::count());
     }
 
+    public function test_receipt_workbook_applies_payment_filters_and_preserves_numeric_amounts(): void
+    {
+        [$invoice] = $this->invoice();
+        $cash = $this->pay($invoice, ['amount' => '25.50'])->assertCreated()->json('data.receipt_number');
+        $transfer = $this->pay($invoice, ['amount' => '19.20', 'payment_method' => 'bank_transfer'])
+            ->assertCreated()->json('data.receipt_number');
+
+        $response = $this->get('/api/owner/payments/export?payment_method=cash')->assertOk()
+            ->assertDownload('lich-su-thu-tien.xlsx');
+        $path = $response->baseResponse->getFile()->getPathname();
+        try {
+            $workbook = new \PharData($path);
+            $sheet = simplexml_load_string($workbook['xl/worksheets/sheet1.xml']->getContent());
+            $this->assertCount(2, $sheet->sheetData->row);
+            $row = $sheet->sheetData->row[1];
+            $this->assertSame($cash, (string) $row->c[0]->is->t);
+            $this->assertNotSame($transfer, (string) $row->c[0]->is->t);
+            $this->assertSame('25.50', (string) $row->c[9]->v);
+            unset($workbook);
+        } finally {
+            unlink($path);
+        }
+    }
+
     public function test_numerically_equivalent_amount_is_the_same_retry_payload(): void
     {
         [$invoice] = $this->invoice();

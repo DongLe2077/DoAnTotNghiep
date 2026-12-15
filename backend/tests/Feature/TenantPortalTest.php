@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Invoice;
+use App\Models\MeterReading;
 use App\Models\Occupancy;
 use App\Models\OccupancyService;
 use App\Models\RentalGroup;
@@ -76,6 +77,30 @@ class TenantPortalTest extends TestCase
         $this->assertNotSame($old->id, $response->json('data.services.0.id'));
     }
 
+    public function test_current_room_shows_latest_meter_across_price_periods_for_this_occupancy(): void
+    {
+        [$occupancy] = $this->stay();
+        $utility = Service::create(['service_code' => 'ELEC', 'name' => 'Điện', 'unit' => 'kWh',
+            'billing_method' => 'metered', 'default_unit_price' => '3500', 'is_active' => true]);
+        $service = ['service_id' => $utility->id, 'unit' => 'kWh', 'billing_method' => 'metered'];
+        $old = $occupancy->occupancyServices()->create($service + [
+            'effective_from' => '2026-01-01', 'effective_until' => '2026-03-01', 'unit_price' => '3000',
+        ]);
+        $active = $occupancy->occupancyServices()->create($service + ['effective_from' => '2026-03-01', 'unit_price' => '3500']);
+        $recordedBy = User::factory()->create()->id;
+        MeterReading::create(['occupancy_service_id' => $old->id, 'period_start' => '2026-02-01', 'period_end' => '2026-03-01',
+            'previous_reading' => '1000', 'current_reading' => '1140.375', 'recorded_by' => $recordedBy]);
+
+        $this->getJson('/api/tenant/current-stay')->assertOk()
+            ->assertJsonCount(1, 'data.services')
+            ->assertJsonPath('data.services.0.id', $active->id)
+            ->assertJsonPath('data.services.0.latest_meter_value', '1140.375')
+            ->assertJsonMissingPath('data.services.0.recorded_by');
+        MeterReading::create(['occupancy_service_id' => $active->id, 'period_start' => '2026-03-01', 'period_end' => '2026-03-09',
+            'previous_reading' => '1140.375', 'current_reading' => '1150.200', 'recorded_by' => $recordedBy]);
+        $this->getJson('/api/tenant/current-stay')->assertOk()->assertJsonPath('data.services.0.latest_meter_value', '1150.200');
+    }
+
     public function test_regular_member_can_view_room_but_cannot_become_rep_by_request_parameters(): void
     {
         [$occupancy] = $this->stay();
@@ -95,11 +120,16 @@ class TenantPortalTest extends TestCase
         $old->update(['ended_at' => '2026-02-01']);
         [$current, $currentStay] = $this->stay('2026-02-01');
         $otherTenant = Tenant::create(['full_name' => 'PRIVATE-HISTORY', 'phone_number' => '0999999999']);
-        TenantStay::create(['occupancy_id' => $current->id, 'tenant_id' => $otherTenant->id, 'moved_in_at' => '2026-02-01']);
+        $otherStay = TenantStay::create(['occupancy_id' => $current->id, 'tenant_id' => $otherTenant->id, 'moved_in_at' => '2026-02-01']);
         $this->getJson('/api/tenant/stays?tenant_id='.$otherTenant->id.'&per_page=1')->assertOk()
             ->assertJsonPath('meta.total', 2)->assertJsonPath('data.0.id', $currentStay->id)->assertJsonMissingPath('data.0.services');
         $this->getJson('/api/tenant/stays?page=2&per_page=1')->assertJsonPath('data.0.id', $oldStay->id)
-            ->assertJsonPath('data.0.is_active', false)->assertDontSee('PRIVATE-HISTORY');
+            ->assertJsonPath('data.0.is_active', false)
+            ->assertJsonPath('data.0.duration', ['years' => 0, 'months' => 1, 'days' => 0])
+            ->assertDontSee('PRIVATE-HISTORY');
+        $this->get('/api/tenant/stays/'.$otherStay->id.'/pdf')->assertNotFound();
+        $pdf = $this->get('/api/tenant/stays/'.$oldStay->id.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $pdf->getContent());
         $this->getJson('/api/tenant/current-stay')->assertJsonPath('data.occupancy_id', $current->id);
         $currentStay->update(['moved_out_at' => '2026-03-10 12:00:00']);
         $this->getJson('/api/tenant/current-stay')->assertExactJson(['data' => null]);

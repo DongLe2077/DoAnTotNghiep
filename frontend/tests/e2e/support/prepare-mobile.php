@@ -157,4 +157,8 @@ if (getenv('MOBILE_VERIFY_MULTIPROPERTY') === '1' && ! Schema::hasTable('live_re
     }
 }
 
+if (Schema::hasTable('room_listings') && ! Schema::hasColumn('room_listings', 'latitude')) {
+    (require $backend.'/database/migrations/2026_12_12_000001_add_map_coordinates_to_room_listings.php')->up();
+}
+
 echo json_encode(['mobile_accounts_ready' => true, 'restored_backup_verified' => true, 'sample_photos' => count($photos)], JSON_THROW_ON_ERROR).PHP_EOL;

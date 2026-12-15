@@ -1,0 +1,106 @@
+.owner-requests-heading h1 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: clamp(28px, 3.1vw, 36px);
+}
+.owner-requests-heading h1 svg { width: .92em; height: .92em; }
+.owner-requests .owner-requests-heading { padding-bottom: 20px; margin-bottom: 24px; }
+.request-bar, .request-kind-switch, .request-status-select, .request-search, .request-item-header,
+.request-item-badges, .request-day, .request-calendar p {
+  display: flex;
+  align-items: center;
+}
+.request-bar { flex-wrap: wrap; gap: 11px; margin-bottom: 23px; }
+.request-kind-switch, .request-status-select, .request-search {
+  min-width: 0;
+  gap: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface);
+}
+.request-kind-switch { padding: 4px; }
+.request-kind-switch .ui-button, .request-create { min-height: 36px; padding: 5px 10px; gap: 6px; white-space: nowrap; font-size: 13px; }
+.request-kind-switch .ui-button--ghost { color: var(--color-text); }
+.request-count { border-radius: 99px; padding: 0 5px; background: #e8eef8; color: #264775; font-size: 11px; }
+.request-kind-switch .ui-button[aria-pressed='true'] .request-count { background: #fff; }
+.request-status-select { min-height: 40px; padding-left: 9px; color: var(--color-text-secondary); font-size: 13px; }
+.request-status-select select {
+  min-width: 0;
+  max-width: 180px;
+  min-height: 38px;
+  padding-inline: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+}
+.request-search { min-height: 40px; flex-basis: 248px; }
+.request-search button { min-height: 37px; margin-left: 2px; padding: 5px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--color-text-secondary); }
+.request-search button:hover { background: var(--color-primary-soft); color: var(--color-primary); }
+.request-search input { min-width: 0; width: 100%; min-height: 38px; padding: 4px 7px 4px 0; border: 0; border-radius: 6px; background: transparent; color: var(--color-text); font: inherit; font-size: 13px; }
+.request-create { margin-left: auto; }
+
+.request-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(220px, 271px); gap: 20px; align-items: start; }
+.request-layout--single { grid-template-columns: minmax(0,1fr); }
+.request-list { display: grid; min-width: 0; gap: 14px; }
+.request-item, .request-calendar { min-width: 0; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); }
+.request-item { overflow-wrap: anywhere; }
+.request-item--upcoming { border-top: 4px solid #5d80cf; }
+.request-item-header { flex-wrap: wrap; justify-content: space-between; gap: 9px; padding: 15px 20px; border-bottom: 1px solid var(--color-border); }
+.request-item-header h2 { margin: 0; font-size: 17px; }
+.request-item-badges { flex-wrap: wrap; gap: 6px; }
+.request-item-badges .ui-badge, .request-day { max-width: 100%; border-radius: 99px; }
+.request-day { gap: 6px; padding: 4px 8px; background: #f1f4fa; color: var(--color-text-secondary); font-size: 12px; }
+.request-item-body { padding: 16px 20px 19px; }
+.request-item-body > h3 { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 19px; }
+.request-item-body > h3 svg { width: 20px; height: 20px; margin-top: 2px; }
+.request-property { margin: 3px 0 0 28px; color: var(--color-text-secondary); font-size: 13px; }
+.request-details { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
+.request-details > div {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  align-content: start;
+  gap: 3px 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #f7f8fc;
+}
+.request-details dt { color: var(--color-text-secondary); font-size: 12px; }
+.request-details dd { grid-column: 2; margin: 0; color: var(--color-text); font-size: 14px; font-weight: 650; }
+.request-details .request-people { color: var(--color-text-secondary); font-size: 12px; font-weight: 400; }
+.request-details svg, .request-avatar { grid-row: 1 / -1; align-self: start; color: #325783; }
+.request-details svg { width: 23px; height: 23px; }
+.request-avatar { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 50%; background: #e6edff; font-size: 13px; font-weight: 700; }
+.request-details .request-appointment { border-color: #d6e3f2; background: #edf4fc; }
+.request-note { margin: 8px 0; color: var(--color-text-secondary); font-size: 13px; }
+.request-actions { margin-top: 15px; gap: 8px; }
+.request-actions .ui-button { min-height: 38px; padding: 6px 10px; font-size: 13px; }
+.request-actions .request-action--no_show { border-color: #eadbaa; color: #6b4c10; background: #fff8e4; }
+.request-actions .request-action--cancel, .request-actions .request-action--reject { border-color: #eed1cd; color: #893c32; background: #fff8f7; }
+.request-calendar { padding: 3px 13px; }
+.request-calendar p { flex-wrap: wrap; gap: 5px; margin: 0; padding: 11px 0; font-size: 13px; }
+.request-calendar p + p { border-top: 1px solid var(--color-border); }
+.request-calendar svg { color: #354761; }
+.request-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-border); }
+.request-form h4, .request-form p { margin: 0; }
+.request-form .ui-input, .request-create-form .ui-input { display: block; width: 100%; margin-top: 4px; }
+.request-create-form > fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+@media (max-width: 920px) {
+  .request-layout { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .request-calendar { grid-row: 1; display: flex; flex-wrap: wrap; gap: 5px 20px; }
+  .request-calendar p + p { border-top: 0; }
+}
+@media (max-width: 620px) {
+  .owner-requests .owner-requests-heading { margin-bottom: 14px; }
+  .request-bar { gap: 8px; margin-bottom: 15px; }
+  .request-create { margin-left: 0; }
+  .request-search { flex: 1 1 180px; }
+  .request-item-header, .request-item-body { padding-inline: 13px; }
+  .request-details { grid-template-columns: minmax(0,1fr); gap: 6px; margin-block: 12px; }
+  .request-actions .ui-button, .request-kind-switch .ui-button, .request-create { min-height: 44px; }
+}

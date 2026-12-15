@@ -2,7 +2,6 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import JoinPropertyPanel from '@/components/tenancy/JoinPropertyPanel.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import PageBackButton from '@/components/ui/PageBackButton.vue'
 import OwnerField from '@/components/owner/OwnerField.vue'
 import { api, prepareCsrf, toApiError } from '@/lib/api'
 import { selectProperty } from '@/lib/property-selection'
@@ -90,32 +89,11 @@ async function create() {
   }
 }
 
-async function logout() {
-  try {
-    await auth.logout()
-    window.location.assign('/login')
-  } catch (e) {
-    error.value = toApiError(e).message
-  }
-}
-
 onMounted(() => load())
 </script>
 
 <template>
-  <main class="property-page rb7-theme">
-    <header class="property-header">
-      <PageBackButton fallback="/find-rooms" />
-      <img src="/icons/rentbase-mark.svg" width="44" height="44" alt="" />
-      <strong>RentBase</strong>
-      <UiButton class="property-signout" variant="secondary" :disabled="busy" @click="logout">Đăng xuất</UiButton>
-    </header>
-    <nav class="button-row property-links" v-if="auth.user?.properties" aria-label="Tìm phòng trọ">
-      <RouterLink class="record-link" to="/notifications">Thông báo</RouterLink>
-      <RouterLink class="record-link" to="/find-rooms">Tìm phòng trọ</RouterLink>
-      <RouterLink class="record-link" to="/my-room-requests">Yêu cầu của tôi</RouterLink>
-      <RouterLink class="record-link" :to="{ name: 'account' }">Tài khoản</RouterLink>
-    </nav>
+  <main class="property-page rb7-theme property-selection-refresh">
     <h1>Khu trọ của bạn</h1>
     <p class="help-text">{{ canCreate ? 'Chọn khu đã được duyệt, nhập mã mời hoặc tạo khu mới.' : 'Chọn khu đã được duyệt hoặc nhập mã mời của chủ trọ.' }}</p>
     <p v-if="error && !creating" class="form-error" role="alert">{{ error }}</p>
@@ -130,7 +108,7 @@ onMounted(() => load())
       </button>
     </div>
 
-    <section v-if="canCreate" class="record-card form-grid">
+    <section v-if="canCreate" class="record-card form-grid property-create-section">
       <div><h2>Tôi quản lý nhà trọ</h2><p class="help-text">Tạo khu của bạn để thêm phòng và mời người thuê.</p></div>
       <UiButton v-if="!creating" :disabled="busy" @click="creating = true">Tạo khu trọ</UiButton>
       <form v-else class="form-grid" @submit.prevent="create">
@@ -159,9 +137,6 @@ onMounted(() => load())
 
 <style scoped>
 .property-page { display: grid; gap: 16px; width: min(100%, 960px); margin: auto; padding: clamp(16px, 4vw, 36px); }
-.property-header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.property-signout { margin-inline-start: auto; }
-.property-links { margin: 16px 0; }
 h1 { margin: 0; font-size: clamp(30px, 6vw, 42px); }
 h2 { margin: 0; }
 .property-page > p { margin: 0; }

@@ -4,12 +4,20 @@ namespace App\Services\Tenancy;
 
 use App\Models\RentalProperty;
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class PropertyWorkspaces
 {
     public function __construct(private PropertyAccess $access) {}
+
+    public function activeMembers(int $propertyId, int $ownerId): Builder
+    {
+        return DB::table('property_memberships as m')->join('users as u', 'u.id', '=', 'm.user_id')
+            ->where('m.property_id', $propertyId)->where('m.user_id', '!=', $ownerId)
+            ->where('m.status', 'approved')->whereNull('m.revoked_at')->where('u.is_active', true);
+    }
 
     public function create(User $actor, array $data, ?string $photoPath = null): RentalProperty
     {

@@ -78,6 +78,7 @@ class OwnerReportingTest extends TestCase
     public function test_summary_and_groups_apply_month_room_group_and_occupancy_filters(): void
     {
         $first = $this->invoice('100.25', '2026-01-01');
+        $first->update(['due_date' => '2026-03-05']);
         $second = $this->invoice('200.50', '2026-02-01', $first->occupancy);
         $this->pay($second, '50.25');
         $other = $this->invoice('999');
@@ -92,7 +93,10 @@ class OwnerReportingTest extends TestCase
         $this->getJson('/api/owner/receivables/groups?group_by=room&room_id='.$first->occupancy->room_id)->assertOk()
             ->assertJsonCount(1, 'data')->assertJsonPath('data.0.group_id', $first->occupancy->room_id)
             ->assertJsonPath('data.0.invoice_count', 2)->assertJsonPath('data.0.total_amount', '300.75')
-            ->assertJsonPath('data.0.paid_amount', '50.25')->assertJsonPath('data.0.outstanding_amount', '250.50');
+            ->assertJsonPath('data.0.paid_amount', '50.25')->assertJsonPath('data.0.outstanding_amount', '250.50')
+            ->assertJsonPath('data.0.first_billing_month', '2026-01')->assertJsonPath('data.0.last_billing_month', '2026-02')
+            ->assertJsonPath('data.0.due_status', 'overdue')->assertJsonPath('data.0.overdue_days', 5)
+            ->assertJsonPath('data.0.representative_name', $first->representativeAssignment->tenantStay->tenant->full_name);
         $this->getJson('/api/owner/receivables/groups?group_by=rental_group&per_page=1')->assertOk()
             ->assertJsonPath('meta.total', 2)->assertJsonPath('data.0.group_id', $other->occupancy->rental_group_id)
             ->assertJsonPath('data.0.group_by', 'rental_group');

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\MeterReading;
 use App\Models\Tenant;
 use App\Models\TenantStay;
 use App\Models\User;
@@ -29,16 +30,30 @@ class TenantPortal
                 ->whereNull('ended_at')->where('started_at', '<=', $at)]);
     }
 
-    public function currentStay(User $actor): ?TenantStay
+    public function currentStay(User $actor, bool $withServices = true): ?TenantStay
     {
         $at = now();
 
-        return $this->stays($actor)->whereNull('moved_out_at')
+        $stay = $this->stays($actor)->whereNull('moved_out_at')
             ->whereHas('occupancy', fn ($query) => $query->whereNull('ended_at')->where('started_at', '<=', $at))
-            ->with(['occupancy.occupancyServices' => fn ($query) => $query->with('service')
+            ->first();
+
+        if ($stay !== null && $withServices) {
+            $latestReading = MeterReading::query()->select('meter_readings.current_reading')
+                ->join('occupancy_services as reading_service', 'reading_service.id', '=', 'meter_readings.occupancy_service_id')
+                ->whereColumn('reading_service.occupancy_id', 'occupancy_services.occupancy_id')
+                ->whereColumn('reading_service.service_id', 'occupancy_services.service_id')
+                ->where('meter_readings.period_end', '>=', $stay->moved_in_at)
+                ->where('meter_readings.period_end', '<=', $at)
+                ->orderByDesc('meter_readings.period_end')->orderByDesc('meter_readings.id')->limit(1);
+
+            $stay->load(['occupancy.occupancyServices' => fn ($query) => $query->with('service')
                 ->where('effective_from', '<=', $at)
                 ->where(fn ($query) => $query->whereNull('effective_until')->orWhere('effective_until', '>', $at))
-                ->orderBy('service_id')->orderBy('id')])
-            ->first();
+                ->addSelect(['latest_meter_value' => $latestReading])->withCasts(['latest_meter_value' => 'decimal:3'])
+                ->orderBy('service_id')->orderBy('id')]);
+        }
+
+        return $stay;
     }
 }

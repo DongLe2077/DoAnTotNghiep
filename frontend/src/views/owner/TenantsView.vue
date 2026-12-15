@@ -33,6 +33,7 @@ void load()
     <UiPageState v-else-if="loadError" kind="error" :description="loadError"><UiButton @click="load()">Tải lại</UiButton></UiPageState>
     <UiPageState v-else-if="!items.length" title="Chưa có người thuê phù hợp" description="Thay đổi bộ lọc hoặc tạo hồ sơ mới để nhận phòng." />
     <div v-else class="management-grid">
+      <div class="directory-results-heading"><h2>Danh sách người thuê</h2><span>{{ total }} hồ sơ</span></div>
       <article v-for="tenant in items" :key="tenant.id" class="record-card">
         <header>
           <h2>{{ tenant.full_name }}</h2>
@@ -44,7 +45,7 @@ void load()
           <div><dt>Tài khoản</dt><dd>{{ tenant.account ? tenant.account.is_active ? tenant.account.username : `${tenant.account.username} · Đã khóa` : 'Chưa tạo' }}</dd></div>
         </dl>
         <footer class="button-row">
-          <RouterLink class="record-link" :to="`/owner/tenants/${tenant.id}`">Xem hồ sơ {{ tenant.full_name }}</RouterLink>
+          <RouterLink class="record-link" :to="`/owner/tenants/${tenant.id}`" :aria-label="'Xem hồ sơ ' + tenant.full_name">Xem hồ sơ</RouterLink>
           <UiButton variant="secondary" :aria-label="`Sửa hồ sơ ${tenant.full_name}`" @click="editing = tenant; creating = true">Sửa</UiButton>
           <ScheduledDeleteButton kind="tenants" :id="tenant.id" :label="tenant.full_name" button-label="Xóa hồ sơ" variant="ghost" />
         </footer>

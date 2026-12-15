@@ -9,6 +9,7 @@ export interface CashEntry {
   id: string; source: 'payment' | 'cash_transaction'; source_id: number; entry_type: CashEntryType
   direction: 'income' | 'expense'; amount: string; signed_amount: string; occurred_at: string; description: string
   invoice_id: number | null; invoice_number: string | null; payment_method: string | null
+  room_number?: string | null
   recorded_by: number; recorded_at: string; can_edit: boolean; can_delete: boolean
 }
 export interface CashTotals {

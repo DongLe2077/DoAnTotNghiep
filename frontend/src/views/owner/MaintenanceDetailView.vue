@@ -28,6 +28,7 @@ const descriptionOpen = ref<boolean | null>(null), historyOpen = ref(false), exp
 const editing = ref(false), reviewing = ref(false), conflicted = ref(false), clientError = ref('')
 const status = ref<'in_progress' | 'resolved'>('in_progress'), resolution = ref(''), version = ref('')
 let sequence = 0, alive = true
+let quickReceive = false
 async function load(background = false) {
   const current = ++sequence
   if (!background) {
@@ -38,6 +39,10 @@ async function load(background = false) {
     const result = await get<{ data: MaintenanceRequest }>(`/maintenance-requests/${id.value}`)
     if (alive && current === sequence) {
       request.value = result.data; loadError.value = ''; loadStatus.value = 0
+      if (quickReceive) {
+        quickReceive = false
+        if (result.data.status === 'submitted') openEdit()
+      }
     }
   } catch (caught) {
     if (alive && current === sequence) {
@@ -79,7 +84,11 @@ function focusRefresh() {
     void load(true)
   }
 }
-watch(id, () => { closeEdit(); notice.value = ''; savedUpdate.value = false; void load() }, { immediate: true })
+watch(id, () => {
+  closeEdit(); notice.value = ''; savedUpdate.value = false
+  quickReceive = route.query.action === 'receive'
+  void load()
+}, { immediate: true })
 watch(() => auth.user ? `${auth.user.id}:${auth.user.role}` : '', () => { sequence++; request.value = null; editing.value = false; resolution.value = ''; version.value = ''; notice.value = ''; savedUpdate.value = false }, { flush: 'sync' })
 window.addEventListener('focus', focusRefresh)
 onBeforeUnmount(() => { alive = false; sequence++; request.value = null; window.removeEventListener('focus', focusRefresh) })
@@ -91,7 +100,7 @@ onBeforeUnmount(() => { alive = false; sequence++; request.value = null; window.
     <UiPageState v-if="loading" kind="loading" title="Đang tải yêu cầu sửa chữa…" />
     <UiPageState v-else-if="loadError" :kind="loadStatus === 404 ? 'not-found' : loadStatus === 403 ? 'forbidden' : 'error'" :title="loadStatus === 404 ? 'Không tìm thấy yêu cầu sửa chữa' : undefined" :description="loadError"><UiButton v-if="![403, 404].includes(loadStatus)" @click="load()">Tải lại</UiButton></UiPageState>
     <template v-else-if="request">
-      <header class="management-header workflow-header"><div><h1>{{ request.title }}</h1><p>Phòng {{ request.room.room_number }} · Yêu cầu #{{ request.id }}</p></div><ScheduledDeleteButton kind="maintenance" :id="request.id" :label="request.title" button-label="Xóa báo hỏng" /></header>
+      <header class="management-header workflow-header"><div><h1>{{ request.title }}</h1><p>Phòng {{ request.room.room_number }} · Yêu cầu #{{ request.id }}</p></div></header>
       <UiNotice v-if="notice" tone="success">{{ notice }}</UiNotice>
       <div class="detail-sections workflow-sections">
         <section class="record-card workflow-summary" :class="{ 'recently-saved': savedUpdate }">
@@ -105,11 +114,12 @@ onBeforeUnmount(() => { alive = false; sequence++; request.value = null; window.
         </section>
         <MaintenancePhotos :request-id="request.id" :photos="request.photos" />
         <details class="workflow-disclosure wide" :open="descriptionOpen ?? request.status === 'submitted'" @toggle="descriptionOpen = ($event.currentTarget as HTMLDetailsElement).open">
-          <summary>Nội dung báo hỏng và người gửi</summary>
+          <summary>Nội dung báo hỏng và người gửi · Phòng {{ request.room.room_number }}</summary>
           <div class="workflow-disclosure-body">
             <p class="plain-content">{{ request.description }}</p>
             <dl class="record-facts">
-              <div><dt>Người gửi</dt><dd>{{ request.reporter?.full_name ?? 'Tài khoản người thuê' }}</dd></div>
+              <div><dt>Phòng xảy ra sự cố</dt><dd>{{ request.room.room_number }}</dd></div>
+              <div><dt>Người gửi</dt><dd>{{ request.reported_by_owner ? 'Chủ trọ' : request.reporter?.full_name ?? 'Tài khoản người thuê' }}</dd></div>
               <div><dt>Điện thoại</dt><dd>{{ request.reporter?.phone_number ?? 'Chưa có thông tin' }}</dd></div>
               <div><dt>Nhóm thuê</dt><dd>{{ request.group.group_code }}</dd></div>
               <div><dt>Gửi lúc</dt><dd>{{ formatDateTime(request.submitted_at) }}</dd></div>
@@ -123,7 +133,8 @@ onBeforeUnmount(() => { alive = false; sequence++; request.value = null; window.
         </details>
         <MaintenanceExpenses v-model:open="expensesOpen" class="wide" :request-id="request.id" />
       </div>
-      <UiDialog :open="editing" title="Cập nhật sửa chữa" description="Người gửi sẽ thấy trạng thái và nội dung bạn ghi bên dưới." @update:open="value => { if (!value) closeEdit() }">
+      <details class="workflow-danger-zone"><summary>Thao tác khác · Xóa báo hỏng</summary><div><p class="help-text">Chỉ dùng khi cần gỡ yêu cầu đã tạo nhầm. Nếu sửa chữa đã hoàn tất, hãy giữ lịch sử xử lý.</p><ScheduledDeleteButton kind="maintenance" :id="request.id" :label="request.title" button-label="Xóa báo hỏng" /></div></details>
+      <UiDialog :open="editing" title="Cập nhật sửa chữa" :description="request.reported_by_owner ? 'Ghi lại tình trạng và kết quả xử lý.' : 'Người gửi sẽ thấy trạng thái và nội dung bạn ghi bên dưới.'" @update:open="value => { if (!value) closeEdit() }">
         <form class="form-grid" @submit.prevent="reviewing ? save() : review()">
           <p v-if="error || clientError" class="form-error" role="alert">{{ error || clientError }}</p>
           <template v-if="conflicted"><UiNotice tone="warning">Yêu cầu đã được cập nhật hoặc có ảnh mới. Hãy tải bản mới nhất để tránh ghi đè thông tin.</UiNotice><UiButton variant="secondary" @click="reloadConflict">Tải bản mới nhất</UiButton></template>

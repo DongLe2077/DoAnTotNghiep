@@ -36,6 +36,7 @@ const paidReceipts = computed(() => invoice.value?.payment_status === 'paid'
 const confirmedPayment = computed(() => paidReceipts.value.filter(payment => payment.source === 'payos').at(-1))
 const mainReceipt = computed(() => paidReceipts.value.at(-1))
 const invoiceDocuments = ref<HTMLDetailsElement>()
+const paymentPanel = ref<HTMLElement>()
 
 function showInvoiceDocuments() {
   const panel = invoiceDocuments.value
@@ -45,6 +46,12 @@ function showInvoiceDocuments() {
   panel.scrollIntoView({ block: 'start' })
 }
 watch(() => route.params.id, () => void load(), { immediate: true })
+watch(paymentPanel, panel => {
+  if (panel && route.query.payment === '1' && hasBalance.value) {
+    panel.focus({ preventScroll: true })
+    panel.scrollIntoView({ block: 'start' })
+  }
+}, { flush: 'post' })
 watch(confirmedPayment, payment => { if (payment) void notifications.refreshCount(true) })
 useLiveRefresh('property', () => !loading.value ? refresh() : false)
 </script>
@@ -77,7 +84,7 @@ useLiveRefresh('property', () => !loading.value ? refresh() : false)
             <p v-if="confirmedPayment" class="payment-confirmation" role="status"><span aria-hidden="true">✓ </span><strong>Thanh toán thành công</strong> · Đã nhận {{ formatMoney(confirmedPayment.amount) }} qua payOS.</p>
           </div>
 
-          <section v-if="hasBalance || mainReceipt" class="invoice-payment" aria-labelledby="invoice-payment-title">
+          <section v-if="hasBalance || mainReceipt" ref="paymentPanel" class="invoice-payment" tabindex="-1" aria-labelledby="invoice-payment-title">
             <h2 id="invoice-payment-title">{{ hasBalance ? 'Cách thanh toán' : 'Phiếu thu' }}</h2>
             <PayosInvoiceCheckout v-if="invoice.payos_configured && hasBalance" :key="invoice.id"
               :invoice="invoice" :returning="route.query.payos === 'return'" @confirmed="load" />
@@ -155,6 +162,7 @@ useLiveRefresh('property', () => !loading.value ? refresh() : false)
 .invoice-balance .workflow-amount { display: block; font-size: clamp(27px, 5vw, 42px); line-height: 1.3; }
 .invoice-balance p { margin: 10px 0 0; font-size: 14px; }
 .invoice-payment h2, .invoice-history h2 { margin: 0; font-size: 17px; }
+.invoice-payment { scroll-margin-top: calc(var(--pwa-notice-height, 0px) + 90px); }
 .invoice-payment > :not(h2) { margin-top: 12px; }
 .invoice-payment .workflow-disclosure-body p { margin: 0 0 8px; }
 .invoice-documents { scroll-margin-top: calc(var(--pwa-notice-height, 0px) + 135px); }

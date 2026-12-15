@@ -195,16 +195,18 @@ class CashBook
 
     public function ledger(array $filters): Builder
     {
-        // No invoice/items join is needed: each confirmed payment contributes exactly once.
+        // The receipt's invoice and room are single rows; invoice items must not multiply payments.
         $payments = \App\Services\Tenancy\PropertyDatabase::table('payments')->join('invoices', 'invoices.id', '=', 'payments.invoice_id')
+            ->leftJoin('occupancies', 'occupancies.id', '=', 'invoices.occupancy_id')
+            ->leftJoin('rooms', 'rooms.id', '=', 'occupancies.room_id')
             ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('payment_corrections')->whereColumn('payment_corrections.payment_id', 'payments.id'))
             ->selectRaw("payments.id AS source_id, 'payment' AS source, 'invoice_payment' AS entry_type,
                 payments.amount, payments.paid_at AS occurred_at, NULL AS description,
                 payments.recorded_by, payments.recorded_at, payments.invoice_id,
-                invoices.invoice_number, payments.payment_method");
+                invoices.invoice_number, payments.payment_method, rooms.room_number");
         $cash = \App\Services\Tenancy\PropertyDatabase::table('cash_transactions')->whereNull('deleted_at')->selectRaw("id AS source_id, 'cash_transaction' AS source,
                 transaction_type AS entry_type, amount, occurred_at, description, recorded_by, recorded_at,
-                NULL AS invoice_id, NULL AS invoice_number, NULL AS payment_method");
+                NULL AS invoice_id, NULL AS invoice_number, NULL AS payment_method, NULL AS room_number");
         $this->applyDates($payments, 'payments.paid_at', $filters);
         $this->applyDates($cash, 'occurred_at', $filters);
         $query = DB::query()->fromSub($payments->unionAll($cash), 'cash_flow');

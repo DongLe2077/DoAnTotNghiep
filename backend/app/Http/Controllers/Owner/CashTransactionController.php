@@ -22,8 +22,9 @@ class CashTransactionController extends Controller
     public function index(CashTransactionIndexRequest $request): AnonymousResourceCollection
     {
         $filters = $request->validated();
+        $direction = ($filters['sort'] ?? null) === 'oldest' ? 'asc' : 'desc';
 
-        return CashTransactionResource::collection($this->book->query($filters)->orderByDesc('occurred_at')->orderByDesc('id')
+        return CashTransactionResource::collection($this->book->query($filters)->orderBy('occurred_at', $direction)->orderBy('id', $direction)
             ->paginate($filters['per_page'] ?? 15)->withQueryString());
     }
 

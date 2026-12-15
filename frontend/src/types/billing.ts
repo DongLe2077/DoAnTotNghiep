@@ -12,14 +12,16 @@ export interface PayosReviewTransfer { id: number; amount: string | number; refe
 export interface Invoice extends InvoiceControlFields {
   id: number; invoice_number: string; occupancy_id: number; billing_month: string; issued_at: string
   representative_assignment_id: number; room: { id: number; room_number: string }; group: { id: number; group_code: string }
+  recipient_name?: string | null; latest_paid_at?: string | null
   invoice_kind: InvoiceKind; rounding_amount: string; item_count: number; total_amount: string; paid_amount: string; outstanding_amount: string; payment_status: PaymentStatus
   items?: InvoiceLine[]; payments?: InvoicePayment[]; access_grants?: InvoiceGrant[]
   payos_configured?: boolean; payos_review_transfers?: PayosReviewTransfer[]
 }
+export type InvoiceSummary = Record<'paid' | 'open' | 'overdue', { count: number; amount: string }>
 export interface InvoicePreview { occupancy_id: number; billing_month: string; period_start: string; period_end: string; invoice_kind: InvoiceKind; service_ids?: number[]; subtotal_amount: string; rounding_amount: string; total_amount: string; items: InvoiceLine[]; can_issue: boolean; blockers: string[]; warnings: string[]; preview_token: string; existing_invoice_id: number | null; recipient_user_id: number | null }
 export interface MeterReading { id: number; occupancy_service_id: number; occupancy_service: ServicePeriod; billing_month: string; period_start: string; period_end: string; previous_reading: string; current_reading: string; consumption: string; recorded_at: string; is_billed: boolean; invoice_id: number | null }
 export interface PaymentCorrection { id: number; reason: string; created_at: string; performed_by?: { id: number; username: string } | null; replacement_payment_id: number | null }
 export interface InvoicePayment { id: number; receipt_number?: string; amount: string; paid_at: string; payment_method: string; source?: 'manual' | 'payos'; status?: 'active' | 'voided'; correction?: PaymentCorrection | null; replaces_payment_id?: number | null; version_token?: string; can_correct?: boolean }
-export interface Payment extends InvoicePayment { receipt_number: string; invoice_id: number; invoice_number: string; billing_month: string; room: { id: number; room_number: string }; group: { id: number; group_code: string }; payment_method: 'cash' | 'bank_transfer'; recorded_at: string }
+export interface Payment extends InvoicePayment { receipt_number: string; invoice_id: number; invoice_number: string; billing_month: string; room: { id: number; room_number: string }; group: { id: number; group_code: string }; payment_method: 'cash' | 'bank_transfer'; recorded_at: string; recorded_by_name?: string | null }
 export interface PaymentPayload { amount: string; paid_at: string; payment_method: 'cash' | 'bank_transfer'; idempotency_key: string }
 export interface PaymentCorrectionPayload { action: 'void' | 'replace'; reason: string; version_token: string; idempotency_key: string; replacement?: Omit<PaymentPayload, 'idempotency_key'> }

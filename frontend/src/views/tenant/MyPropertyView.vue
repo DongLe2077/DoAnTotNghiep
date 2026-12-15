@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useLiveRefresh } from '@/composables/useLiveRefresh'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiPageState from '@/components/ui/UiPageState.vue'
+import WorkspaceIcon from '@/components/ui/WorkspaceIcon.vue'
 import { api, toApiError } from '@/lib/api'
+import { formatDate, formatMoney } from '@/lib/format'
 
 interface Workspace {
   name: string
@@ -14,12 +16,24 @@ interface Workspace {
   email: string | null
   has_photo: boolean
   rental_status: 'unlinked' | 'no_current_stay' | 'current'
+  latest_announcement?: { id: number; title: string; excerpt: string } | null
+  current_room?: {
+    room_number: string
+    area_label?: string | null
+    monthly_room_rent: string
+    moved_in_on: string
+  } | null
 }
 
 const workspace = ref<Workspace | null>(null)
 const loading = ref(false)
 const error = ref('')
 const photo = ref('')
+const currentRoom = computed(() => workspace.value?.current_room)
+const mapHref = computed(() => {
+  const address = workspace.value?.address.trim()
+  return address ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address) : ''
+})
 let request: AbortController | undefined
 
 function replacePhoto(next = '') {
@@ -70,38 +84,70 @@ useLiveRefresh('property', () => !loading.value ? load(true) : false)
 </script>
 
 <template>
-  <section class="management-page tenant-page">
-    <header class="management-header">
-      <div><h1>Khu trọ của tôi</h1><p>Thông tin khu trọ, liên hệ và tình trạng thuê của bạn.</p></div>
-      <UiButton variant="secondary" :loading="loading" @click="load()">Làm mới</UiButton>
+  <section class="tenant-residence tenant-property">
+    <header class="residence-intro">
+      <div>
+        <h1><WorkspaceIcon name="room" />Khu trọ của tôi</h1>
+        <p>Thông tin khu trọ, liên hệ quản lý và tình trạng thuê hiện tại của bạn.</p>
+      </div>
+      <UiButton variant="secondary" :loading="loading" @click="load()"><WorkspaceIcon name="refresh" />Làm mới</UiButton>
     </header>
     <UiPageState v-if="loading && !workspace" kind="loading" />
-    <UiPageState v-else-if="error" kind="error" :description="error"><RouterLink class="record-link" to="/properties">Chọn khu trọ</RouterLink></UiPageState>
-    <div v-else-if="workspace" class="workspace-grid">
-      <article class="record-card">
-        <img v-if="photo" :src="photo" :alt="'Ảnh ' + workspace.name" />
-        <h2>{{ workspace.name }}</h2>
-        <p>{{ workspace.address }}</p>
-        <dl v-if="workspace.contact_name || workspace.phone || workspace.email" class="record-facts">
-          <div v-if="workspace.contact_name"><dt>Người liên hệ</dt><dd>{{ workspace.contact_name }}</dd></div>
-          <div v-if="workspace.phone"><dt>Điện thoại</dt><dd>{{ workspace.phone }}</dd></div>
-          <div v-if="workspace.email"><dt>Email</dt><dd>{{ workspace.email }}</dd></div>
+    <UiPageState v-else-if="error" kind="error" :description="error">
+      <UiButton variant="secondary" @click="load()">Tải lại</UiButton>
+      <RouterLink class="record-link" to="/properties">Chọn khu trọ</RouterLink>
+    </UiPageState>
+    <template v-else-if="workspace">
+    <div class="residence-grid">
+      <article class="residence-card">
+        <header class="residence-card-heading">
+          <WorkspaceIcon name="room" />
+          <div><h2>{{ workspace.name }}</h2><p>Khu trọ bạn đang tham gia</p></div>
+        </header>
+        <img v-if="photo" class="property-photo" :src="photo" :alt="'Ảnh ' + workspace.name" />
+        <dl class="residence-facts property-facts">
+          <div v-if="workspace.address">
+            <dt><WorkspaceIcon name="pin" />Địa chỉ</dt>
+            <dd>{{ workspace.address }}<a v-if="mapHref" class="property-map" :href="mapHref" target="_blank" rel="noopener noreferrer">Xem bản đồ <WorkspaceIcon name="external" /></a></dd>
+          </div>
+          <div v-if="workspace.contact_name"><dt><WorkspaceIcon name="person" />Người liên hệ</dt><dd>{{ workspace.contact_name }}</dd></div>
+          <div v-if="workspace.phone"><dt><WorkspaceIcon name="phone" />Số điện thoại</dt><dd><a :href="'tel:' + workspace.phone.replace(/[^+\d]/g, '')">{{ workspace.phone }}</a></dd></div>
+          <div v-if="workspace.email"><dt><WorkspaceIcon name="mail" />Email</dt><dd><a :href="'mailto:' + workspace.email">{{ workspace.email }}</a></dd></div>
         </dl>
-        <RouterLink class="record-link" to="/notifications">Thông báo khu trọ →</RouterLink>
+        <footer class="residence-card-actions">
+          <RouterLink class="record-link" :to="{ path: '/notifications', query: { type: 'owner_announcement' } }"><WorkspaceIcon name="megaphone" />Thông báo khu trọ <WorkspaceIcon name="arrow-right" /></RouterLink>
+        </footer>
       </article>
-      <article class="record-card">
-        <h2>{{ workspace.rental_status === 'current' ? 'Bạn đang thuê phòng' : 'Chưa có phòng thuê' }}</h2>
-        <UiBadge tone="success">Đã được duyệt vào khu</UiBadge>
-        <p v-if="workspace.rental_status === 'unlinked'">Liên hệ chủ trọ để xác nhận hồ sơ người thuê. Thông tin phòng sẽ xuất hiện sau khi bạn được ghi nhận vào ở.</p>
-        <p v-else-if="workspace.rental_status === 'no_current_stay'">Hồ sơ đã được liên kết. Chủ trọ sẽ xác nhận phòng và thời điểm vào ở của bạn.</p>
-        <RouterLink v-else class="record-link" to="/tenant">Xem phòng của tôi →</RouterLink>
+      <article class="residence-card">
+        <header class="property-status">
+          <div class="residence-card-heading">
+            <WorkspaceIcon name="room" />
+            <h2>{{ workspace.rental_status === 'current' ? 'Bạn đang thuê phòng' : 'Chưa có phòng thuê' }}</h2>
+          </div>
+          <UiBadge tone="success"><WorkspaceIcon name="check-circle" />Đã được duyệt vào khu</UiBadge>
+        </header>
+        <div v-if="currentRoom" class="property-current">
+          <h3>Phòng {{ currentRoom.room_number }}</h3>
+          <p><template v-if="currentRoom.area_label">{{ currentRoom.area_label }} · </template>Giá thuê: {{ formatMoney(currentRoom.monthly_room_rent) }} / tháng</p>
+          <p>Ngày vào ở: {{ formatDate(currentRoom.moved_in_on) }}</p>
+        </div>
+        <p v-else-if="workspace.rental_status === 'unlinked'" class="property-current">Liên hệ chủ trọ để xác nhận hồ sơ người thuê. Thông tin phòng sẽ xuất hiện sau khi bạn được ghi nhận vào ở.</p>
+        <p v-else-if="workspace.rental_status === 'no_current_stay'" class="property-current">Hồ sơ đã được liên kết. Chủ trọ sẽ xác nhận phòng và thời điểm vào ở của bạn.</p>
+        <footer v-if="workspace.rental_status === 'current'" class="residence-card-actions">
+          <RouterLink class="rb7-action" to="/tenant">Xem phòng của tôi <WorkspaceIcon name="arrow-right" /></RouterLink>
+        </footer>
       </article>
     </div>
+    <aside v-if="workspace.latest_announcement || workspace.rental_status !== 'unlinked'" class="property-notice">
+      <WorkspaceIcon :name="workspace.latest_announcement ? 'megaphone' : 'repair'" />
+      <div v-if="workspace.latest_announcement">
+        <RouterLink :to="'/tenant/announcements/' + workspace.latest_announcement.id">{{ workspace.latest_announcement.title }}</RouterLink>
+        <p>{{ workspace.latest_announcement.excerpt }}</p>
+      </div>
+      <p v-else>Cần hỗ trợ sửa chữa? <RouterLink to="/tenant/maintenance">Xem mục Báo hỏng <WorkspaceIcon name="arrow-right" /></RouterLink></p>
+    </aside>
+    </template>
   </section>
 </template>
 
-<style scoped>
-.workspace-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; gap: 16px; }
-.workspace-grid img { display: block; width: 100%; max-height: 250px; object-fit: cover; border-radius: var(--radius-control); margin-bottom: 18px; }
-.workspace-grid p { overflow-wrap: anywhere; }
-</style>
+<style scoped src="./tenant-residence.css" />

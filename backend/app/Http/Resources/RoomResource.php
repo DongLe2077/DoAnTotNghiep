@@ -12,6 +12,8 @@ class RoomResource extends JsonResource
         return [
             'id' => $this->id,
             'room_number' => $this->room_number,
+            'area_label' => $this->area_label,
+            'amenities' => $this->amenities,
             'capacity' => $this->capacity,
             'default_monthly_rent' => $this->default_monthly_rent,
             'operational_status' => $this->operational_status,

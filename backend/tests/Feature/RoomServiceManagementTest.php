@@ -21,6 +21,7 @@ class RoomServiceManagementTest extends TestCase
     {
         parent::setUp();
         $this->createCatalogSchema();
+        (require database_path('migrations/2026_12_11_000001_add_room_catalog_details.php'))->up();
     }
 
     public function test_owner_can_create_read_update_and_delete_an_unused_room(): void
@@ -28,14 +29,19 @@ class RoomServiceManagementTest extends TestCase
         $this->owner();
         $created = $this->postJson('/api/owner/rooms', [
             'room_number' => 'A101', 'capacity' => 4, 'default_monthly_rent' => '3000000.00',
+            'area_label' => 'Tầng 1', 'amenities' => 'Điều hòa, Wifi',
         ])->assertCreated()->assertJsonPath('data.occupancy_status', 'vacant')
             ->assertJsonPath('data.operational_status', 'available')->assertJsonPath('data.resident_count', 0)
             ->assertJsonPath('data.default_monthly_rent', '3000000.00')->assertJsonPath('data.can_delete', true);
         $id = $created->json('data.id');
 
-        $this->getJson("/api/owner/rooms/{$id}")->assertOk()->assertJsonPath('data.room_number', 'A101');
-        $this->patchJson("/api/owner/rooms/{$id}", ['room_number' => 'A102', 'capacity' => 3, 'operational_status' => 'maintenance'])
-            ->assertOk()->assertJsonPath('data.room_number', 'A102')->assertJsonPath('data.occupancy_status', 'maintenance');
+        $this->getJson("/api/owner/rooms/{$id}")->assertOk()->assertJsonPath('data.room_number', 'A101')
+            ->assertJsonPath('data.area_label', 'Tầng 1')->assertJsonPath('data.amenities', 'Điều hòa, Wifi');
+        $this->getJson('/api/owner/rooms?area='.urlencode('Tầng 1'))->assertOk()->assertJsonPath('meta.total', 1);
+        $this->getJson('/api/owner/rooms?area=%25')->assertOk()->assertJsonPath('meta.total', 0);
+        $this->patchJson("/api/owner/rooms/{$id}", ['room_number' => 'A102', 'capacity' => 3, 'operational_status' => 'maintenance', 'amenities' => null])
+            ->assertOk()->assertJsonPath('data.room_number', 'A102')->assertJsonPath('data.occupancy_status', 'maintenance')
+            ->assertJsonPath('data.amenities', null);
         $this->deleteJson("/api/owner/rooms/{$id}")->assertNoContent();
         $this->getJson("/api/owner/rooms/{$id}")->assertNotFound();
     }

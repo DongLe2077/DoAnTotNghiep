@@ -82,6 +82,7 @@ CREATE TABLE tenants (
 );
 CREATE TABLE rooms (
     id INTEGER PRIMARY KEY AUTOINCREMENT, room_number VARCHAR(30) NOT NULL,
+    area_label VARCHAR(100), amenities TEXT,
     capacity INTEGER NOT NULL, default_monthly_rent DECIMAL(18,2) NOT NULL,
     operational_status VARCHAR(20) NOT NULL DEFAULT 'available', created_at DATETIME, updated_at DATETIME
 );

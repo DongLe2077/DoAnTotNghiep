@@ -231,7 +231,7 @@ test('CT6 real ledger filters, day/month totals, pagination, empty and network r
   await expect(page.getByText('800.002 ₫', { exact: true }).first()).toBeVisible()
   await page.getByRole('button', { name: 'Trang sau', exact: true }).click()
   await expect(page.getByText('17 kết quả · Trang 2 / 2', { exact: true })).toBeVisible()
-  await page.getByText(/^Bộ lọc thêm/).click()
+  await page.getByRole('button', { name: 'Bộ lọc thêm', exact: true }).click()
   await page.getByRole('combobox', { name: 'Nhóm báo cáo', exact: true }).selectOption('month')
   await page.getByRole('button', { name: 'Áp dụng bộ lọc', exact: true }).click()
   await page.getByText('Báo cáo thu chi chi tiết', { exact: true }).click()

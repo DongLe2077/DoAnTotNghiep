@@ -45,6 +45,13 @@ class PropertyOnboardingController extends Controller
         return response()->json($this->onboarding->invitations($request->user('web'), $this->context->requireId(), $page));
     }
 
+    public function summary(Request $request): JsonResponse
+    {
+        abort_unless($this->context->enabled(), 404);
+
+        return response()->json(['data' => $this->onboarding->summary($request->user('web'), $this->context->requireId())]);
+    }
+
     public function issue(Request $request, ?int $id = null): JsonResponse
     {
         abort_unless($this->context->enabled(), 404);

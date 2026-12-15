@@ -164,4 +164,40 @@ class ScheduledDeletionTest extends TestCase
         $this->assertDatabaseHas('scheduled_deletions', ['id' => $job, 'problem' => null]);
         $this->deleteJson("{$queue}/{$job}")->assertNoContent();
     }
+
+    public function test_batch_removes_only_reviewed_jobs_with_current_confirmation(): void
+    {
+        $this->createCashBookSchema();
+        foreach (['2026_11_13_000001_create_scheduled_deletions', '2026_11_23_000002_create_scheduled_deletion_receipts'] as $migration) {
+            (require database_path('migrations/'.$migration.'.php'))->up();
+        }
+        $this->actingAs(User::factory()->create(), 'web');
+        $queue = '/api/owner/scheduled-deletions';
+        $schedule = function (string $number) use ($queue): array {
+            $room = $this->postJson('/api/owner/rooms', [
+                'room_number' => $number, 'capacity' => 1, 'default_monthly_rent' => '2000',
+            ])->assertCreated()->json('data.id');
+            $target = "{$queue}/rooms/{$room}";
+            $token = $this->getJson($target.'/preview')->assertOk()->json('data.confirmation');
+            $job = $this->postJson($target, ['confirmation' => $token])->assertAccepted()->json('data.id');
+
+            return [$room, $job];
+        };
+        [$first, $firstJob] = $schedule('BATCH-FIRST');
+        [$second, $secondJob] = $schedule('BATCH-CANCELLED');
+        $eligible = $this->getJson($queue.'/purge-batch/preview')->assertOk()
+            ->assertJsonCount(2, 'data.eligible')->assertJsonCount(0, 'data.blocked')->json('data.eligible');
+        $jobs = array_map(fn ($job) => ['id' => $job['id'], 'confirmation' => $job['confirmation']], $eligible);
+        $this->postJson($queue.'/purge-batch', ['jobs' => [$jobs[0], $jobs[0]]])->assertUnprocessable();
+        $this->deleteJson("{$queue}/{$secondJob}")->assertNoContent();
+        [$third, $thirdJob] = $schedule('BATCH-NOT-REVIEWED');
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $this->postJson($queue.'/purge-batch', ['jobs' => $jobs])->assertOk()
+                ->assertJsonPath('data.deleted', [$firstJob])->assertJsonPath('data.blocked.0.id', $secondJob);
+        }
+        $this->assertDatabaseMissing('rooms', ['id' => $first]);
+        $this->assertDatabaseHas('rooms', ['id' => $second]);
+        $this->assertDatabaseHas('rooms', ['id' => $third]);
+        $this->assertDatabaseHas('scheduled_deletions', ['id' => $thirdJob]);
+    }
 }
