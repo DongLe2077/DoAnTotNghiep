@@ -29,6 +29,9 @@ class OccupancyController extends Controller
     {
         $data = $request->validated();
         $query = $this->query();
+        if ($request->boolean('include_members')) {
+            $query->with(['tenantStays' => $this->membersQuery(...)]);
+        }
         if (isset($data['status'])) {
             $data['status'] === 'active' ? $query->whereNull('ended_at') : $query->whereNotNull('ended_at');
         }
@@ -104,10 +107,15 @@ class OccupancyController extends Controller
     private function resource(Occupancy $occupancy): OccupancyResource
     {
         return new OccupancyResource($this->query()->with([
-            'tenantStays' => fn ($query) => $query->with('tenant')->orderBy('moved_in_at')->orderBy('id'),
+            'tenantStays' => $this->membersQuery(...),
             'representativeAssignments' => fn ($query) => $query->with('tenantStay.tenant')->orderBy('started_at')->orderBy('id'),
             'occupancyServices' => fn ($query) => $query->with('service')->orderBy('effective_from')->orderBy('id'),
         ])->findOrFail($occupancy->id));
+    }
+
+    private function membersQuery($query): void
+    {
+        $query->with('tenant')->orderBy('moved_in_at')->orderBy('id');
     }
 
     private function response(Occupancy $occupancy, string $message, int $status = 200): JsonResponse

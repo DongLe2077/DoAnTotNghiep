@@ -84,6 +84,7 @@ Route::prefix('api')->name('api.')->group(function () {
                     Route::delete('listings/{id}', [RoomMarketplaceController::class, 'hideListing'])->whereNumber('id');
                     Route::patch('listings/{id}/publish', [RoomMarketplaceController::class, 'publishListing'])->whereNumber('id')->middleware('throttle:30,1');
                     Route::get('requests', [RoomMarketplaceController::class, 'ownerRequests']);
+                    Route::get('requests/{id}/companions', [RoomMarketplaceController::class, 'companionOptions'])->whereNumber('id');
                     Route::post('viewings', [RoomMarketplaceController::class, 'createOwnerViewing'])->middleware('throttle:30,1');
                     Route::put('requests/{id}', [RoomMarketplaceController::class, 'ownerAction'])->whereNumber('id');
                     Route::post('requests/{id}/move-in', [RoomMarketplaceController::class, 'moveIn'])->whereNumber('id')->middleware('throttle:30,1');

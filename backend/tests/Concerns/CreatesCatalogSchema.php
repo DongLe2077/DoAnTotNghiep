@@ -72,7 +72,8 @@ trait CreatesCatalogSchema
             $table->foreignId('tenant_id')->constrained('tenants')->restrictOnDelete();
             $table->dateTime('moved_in_at');
             $table->dateTime('moved_out_at')->nullable();
-            $table->unsignedBigInteger('active_tenant_id')->nullable()->storedAs('CASE WHEN moved_out_at IS NULL THEN tenant_id ELSE NULL END')->unique();
+            $table->unsignedBigInteger('active_tenant_id')->nullable()->storedAs('CASE WHEN moved_out_at IS NULL THEN tenant_id ELSE NULL END');
+            $table->unique(['active_tenant_id', 'occupancy_id'], 'uq_tenant_stays_active_occupancy');
             $table->timestamps();
         });
         Schema::create('occupancy_services', function (Blueprint $table) {

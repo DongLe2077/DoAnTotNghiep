@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, ref, shallowReactive, watch } from 'vue'
 import OwnerPager from '@/components/owner/OwnerPager.vue'
 import PropertyInviteForm from '@/components/tenancy/PropertyInviteForm.vue'
-import PageBackButton from '@/components/ui/PageBackButton.vue'
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
+import { getWorkspaceLink } from '@/router/navbar-navigation'
 import UiBadge from '@/components/ui/UiBadge.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
@@ -21,8 +22,7 @@ const auth = useAuthStore()
 const hasMarketplace = computed(() => Boolean(auth.user?.properties))
 const hasMaintenance = computed(() => auth.user?.role === 'tenant' &&
   (!hasMarketplace.value || Boolean(auth.user.property_id && auth.user.tenant_id)))
-const workspace = computed(() => auth.user?.needs_property ? '/properties'
-  : auth.user?.role === 'owner' ? '/owner' : hasMarketplace.value ? '/tenant/workspace' : '/tenant')
+const workspace = computed(() => getWorkspaceLink(auth.user))
 const property = computed(() => auth.user?.properties?.find(item => item.id === auth.user?.property_id))
 
 function requestFeed<T>(endpoint: string) {
@@ -87,6 +87,7 @@ const actionError = ref('')
 const notice = ref('')
 const pendingAction = ref<{ kind: 'join' | 'market'; id: number; title: string }>()
 const reschedule = ref<RoomRequest>()
+const acceptProposal = ref<RoomRequest>()
 const newTime = ref('')
 const contact = ref<RoomRequest>()
 let eligibilityVersion = 0
@@ -107,6 +108,7 @@ watch([() => auth.user?.id, () => auth.user?.property_id, hasMarketplace, hasMai
   market.reset()
   pendingAction.value = undefined
   reschedule.value = undefined
+  acceptProposal.value = undefined
   contact.value = undefined
   actionError.value = ''
   notice.value = ''
@@ -200,7 +202,25 @@ function formatAppointment(value: string) {
   return formatDateTime(value).replace(/^(\d{2}:\d{2})\s+/, '$1 · ')
 }
 
-async function updateRequest(kind: 'join' | 'market', id: number, action = 'cancel') {
+function openAcceptProposal(row: RoomRequest) {
+  if (busy.value || row.status !== 'proposed' || !row.appointment_at) return
+  actionError.value = ''
+  notice.value = ''
+  acceptProposal.value = { ...row }
+}
+
+async function confirmAcceptProposal() {
+  const proposal = acceptProposal.value
+  if (!proposal?.appointment_at || busy.value) return
+  const current = market.state.result?.data.find(row => row.id === proposal.id)
+  if (!current || current.status !== 'proposed' || current.appointment_at !== proposal.appointment_at) {
+    actionError.value = 'Giờ đề xuất đã thay đổi. Hãy đóng hộp thoại và xem lại lịch mới.'
+    return
+  }
+  await updateRequest('market', proposal.id, 'accept_time', proposal.appointment_at)
+}
+
+async function updateRequest(kind: 'join' | 'market', id: number, action = 'cancel', expectedAppointment?: string) {
   if (busy.value) return
   busy.value = true
   actionError.value = ''
@@ -213,11 +233,13 @@ async function updateRequest(kind: 'join' | 'market', id: number, action = 'canc
     } else {
       await api.put('/marketplace/requests/' + id, {
         action, ...(action === 'reschedule' ? { preferred_at: marketTimestamp(newTime.value) } : {}),
+        ...(action === 'accept_time' ? { confirm_accept_time: true, expected_appointment_at: expectedAppointment } : {}),
       })
       await market.load()
     }
     pendingAction.value = undefined
     reschedule.value = undefined
+    acceptProposal.value = undefined
     notice.value = action === 'accept_time' ? 'Đã đồng ý với giờ hẹn mới.'
       : action === 'reschedule' ? 'Đã gửi giờ hẹn mới. Chủ trọ sẽ xác nhận lại.' : 'Đã cập nhật yêu cầu.'
   } catch (caught) {
@@ -233,8 +255,10 @@ async function updateRequest(kind: 'join' | 'market', id: number, action = 'canc
   <div class="request-page rb7-theme">
     <main class="requests-content">
       <nav class="request-breadcrumb" aria-label="Đường dẫn trang">
-        <PageBackButton :fallback="workspace" />
-        <span aria-hidden="true">/</span><RouterLink :to="workspace">{{ property?.name ?? 'Khu trọ của tôi' }}</RouterLink>
+        <PageReturnLink inline :to="workspace.to">{{ workspace.label }}</PageReturnLink>
+        <template v-if="property">
+          <span aria-hidden="true">/</span><span>{{ property.name }}</span>
+        </template>
         <span aria-hidden="true">/</span><strong aria-current="page">Yêu cầu của tôi</strong>
       </nav>
       <header class="request-intro">
@@ -278,7 +302,7 @@ async function updateRequest(kind: 'join' | 'market', id: number, action = 'canc
               <div v-if="openRequest(row.status) || row.status === 'viewed'" class="request-actions">
                 <UiButton v-if="openRequest(row.status)" class="request-cancel" variant="secondary" :disabled="busy" @click="actionError = ''; pendingAction = { kind: 'market', id: row.id, title: row.kind === 'rent' ? 'Rút yêu cầu thuê?' : 'Hủy lịch xem phòng?' }">{{ row.kind === 'rent' ? 'Rút yêu cầu' : 'Hủy lịch xem' }}</UiButton>
                 <UiButton v-if="row.kind === 'viewing' && openRequest(row.status)" variant="secondary" :disabled="busy" @click="openReschedule(row)"><WorkspaceIcon name="clock" />Đổi giờ hẹn</UiButton>
-                <UiButton v-if="row.status === 'proposed'" :disabled="busy" @click="updateRequest('market', row.id, 'accept_time')">Đồng ý giờ mới</UiButton>
+                <UiButton v-if="row.status === 'proposed'" :disabled="busy" @click="openAcceptProposal(row)">Đồng ý giờ mới</UiButton>
                 <UiButton v-if="row.owner_phone" variant="secondary" @click="contact = row"><WorkspaceIcon name="phone" />Liên hệ chủ trọ</UiButton>
                 <RouterLink v-if="row.status === 'viewed'" class="request-outline" :to="'/find-rooms/' + row.listing_id + '?request=rent'">Gửi yêu cầu thuê <WorkspaceIcon name="arrow-right" /></RouterLink>
               </div>
@@ -313,7 +337,7 @@ async function updateRequest(kind: 'join' | 'market', id: number, action = 'canc
             <h2 id="repairs-title">Báo hỏng &amp; sửa chữa</h2>
             <UiPageState v-if="repairs.state.loading && !repairs.state.result" kind="loading" heading-level="h3" />
             <UiPageState v-else-if="repairs.state.error" kind="error" heading-level="h3" :description="repairs.state.error"><UiButton @click="repairs.load()">Tải lại</UiButton></UiPageState>
-            <p v-else-if="!hasMaintenance" class="request-empty">Chọn khu trọ đang thuê để xem báo hỏng. <RouterLink v-if="hasMarketplace" to="/properties">Chọn khu trọ</RouterLink></p>
+            <p v-else-if="!hasMaintenance" class="request-empty">Chọn khu trọ đang thuê để xem báo hỏng. <RouterLink v-if="hasMarketplace && workspace.to !== '/properties'" to="/properties">Chọn khu trọ</RouterLink></p>
             <p v-else-if="!repairs.state.result?.data.length" class="request-empty">Chưa có báo hỏng ở khu trọ đang chọn.</p>
             <article v-for="row in repairs.state.result?.data" :key="row.id" class="request-card">
               <header>
@@ -347,6 +371,17 @@ async function updateRequest(kind: 'join' | 'market', id: number, action = 'canc
         <p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p>
         <UiButton type="submit" :loading="busy">Gửi giờ hẹn mới</UiButton>
       </form>
+    </UiDialog>
+    <UiDialog :open="Boolean(acceptProposal)" title="Xác nhận đổi giờ xem phòng" description="Lịch chỉ được xác nhận sau khi bạn bấm nút xác nhận bên dưới." @update:open="value => { if (!value && !busy) { acceptProposal = undefined; actionError = '' } }">
+      <div v-if="acceptProposal" class="request-times">
+        <div><span>Phòng xem</span><strong>{{ acceptProposal.room_number ? 'Phòng ' + acceptProposal.room_number : acceptProposal.title }}</strong></div>
+        <div v-if="acceptProposal.appointment_at"><span>Giờ chủ trọ đề xuất</span><strong>{{ formatAppointment(acceptProposal.appointment_at) }}</strong></div>
+      </div>
+      <p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p>
+      <template #actions>
+        <UiButton variant="secondary" :disabled="busy" @click="acceptProposal = undefined; actionError = ''">Quay lại</UiButton>
+        <UiButton v-if="acceptProposal" :loading="busy" @click="confirmAcceptProposal">Xác nhận đồng ý giờ mới</UiButton>
+      </template>
     </UiDialog>
     <UiDialog :open="Boolean(contact)" title="Liên hệ chủ trọ" @update:open="value => { if (!value) contact = undefined }">
       <div v-if="contact?.owner_phone" class="request-new-links">

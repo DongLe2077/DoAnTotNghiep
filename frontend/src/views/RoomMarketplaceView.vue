@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { useConfirmWave } from '@/composables/useConfirmWave'
+const { waveState, startWave, showSuccess } = useConfirmWave()
 import { useLiveRefresh } from '@/composables/useLiveRefresh'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import UiButton from '@/components/ui/UiButton.vue'
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import UiPageState from '@/components/ui/UiPageState.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import OwnerPager from '@/components/owner/OwnerPager.vue'
@@ -11,7 +14,7 @@ import RoomMap from '@/components/marketplace/RoomMap.vue'
 import { api, prepareCsrf, toApiError } from '@/lib/api'
 import { formatMoney } from '@/lib/format'
 import { useAuthStore } from '@/stores/auth'
-import { getRoleHome } from '@/router/navigation'
+import { findRooms, getWorkspaceLink } from '@/router/navbar-navigation'
 import { marketTimestamp, type MapRoom, type RequestKind, type RoomListing } from '@/types/marketplace'
 import type { Paged } from '@/types/property-onboarding'
 
@@ -87,7 +90,7 @@ const pageError = ref('')
 const error = ref('')
 let loadVersion = 0
 
-const workspace = computed(() => auth.user?.needs_property ? '/properties' : auth.user?.properties && auth.user.role === 'tenant' ? '/tenant/workspace' : getRoleHome(auth.user?.role ?? 'tenant'))
+const workspace = computed(() => getWorkspaceLink(auth.user))
 
 async function loadPins(background = false) {
   pinsRequest?.abort()
@@ -177,7 +180,7 @@ async function load(page = 1, background = false) {
     if (version === loadVersion) {
       const failure = toApiError(e)
       if (route.name === 'market-home' && failure.status === 404) {
-        await router.replace(auth.user ? workspace.value : '/login')
+        await router.replace(auth.user ? workspace.value.to : '/login')
       } else if (!background || [401, 403, 404, 409].includes(failure.status)) {
         listing.value = null
         results.value = null
@@ -223,7 +226,8 @@ async function openForm(requestKind: RequestKind) {
 }
 
 async function submit() {
-  if (!listing.value || !kind.value || busy.value) return
+  if (!listing.value || !kind.value || waveState.value !== 'idle' || busy.value) return
+  startWave()
   const requestKind = kind.value
   if (!auth.user) {
     try {
@@ -240,6 +244,7 @@ async function submit() {
       ...form, kind: requestKind, preferred_at: marketTimestamp(form.preferred_at),
       contact_phone: form.contact_phone.replace(/\s/g, ''),
     })
+    await showSuccess()
     await router.push('/my-room-requests')
   } catch (e) {
     const failure = toApiError(e)
@@ -404,8 +409,11 @@ useLiveRefresh('market', () => {
     </template>
 
     <template v-else>
+      <div class="market-detail-return">
+        <PageReturnLink inline :to="findRooms.to">{{ findRooms.label }}</PageReturnLink>
+      </div>
       <UiPageState v-if="loading" kind="loading" />
-      <UiPageState v-else-if="pageError" kind="error" :description="pageError"><RouterLink class="market-outline" to="/find-rooms">Quay lại tìm phòng</RouterLink></UiPageState>
+      <UiPageState v-else-if="pageError" kind="error" :description="pageError" />
       <template v-else-if="listing">
         <header class="room-detail-heading">
           <div class="room-detail-heading-main">
@@ -436,7 +444,7 @@ useLiveRefresh('market', () => {
               <label>Số điện thoại<input v-model="form.contact_phone" class="ui-input" type="tel" autocomplete="tel" maxlength="20" required :disabled="busy" /></label>
               <label>Ghi chú (không bắt buộc)<textarea v-model="form.note" class="ui-input" maxlength="500" rows="3" :disabled="busy" /></label>
               <p v-if="error" class="form-error" role="alert">{{ error }} <RouterLink class="record-link" to="/my-room-requests">Xem yêu cầu của tôi</RouterLink></p>
-              <UiButton type="submit" :loading="busy">{{ auth.user ? 'Gửi yêu cầu' : 'Đăng nhập để tiếp tục' }}</UiButton>
+              <UiButton type="submit" :confirm-state="waveState !== 'idle' ? waveState : busy ? 'loading' : 'idle'">{{ auth.user ? 'Gửi yêu cầu' : 'Đăng nhập để tiếp tục' }}</UiButton>
             </form>
           </section>
           <section class="room-detail-card room-gallery" aria-label="Ảnh phòng" @keydown.left.prevent="selectPhoto(photoIndex - 1)" @keydown.right.prevent="selectPhoto(photoIndex + 1)">

@@ -224,6 +224,13 @@ class RoomMarketplaceTest extends TestCase
         $this->ownerAction($id, 'propose', ['appointment_at' => '2026-11-21 09:00:00', 'owner_note' => 'Hẹn tại cổng'])
             ->assertOk()->assertJsonPath('data.status', 'proposed');
         $this->actingAs($user)->putJson(self::USER_REQUESTS.'/'.$id, ['action' => 'accept_time'])
+            ->assertUnprocessable();
+        $this->putJson(self::USER_REQUESTS.'/'.$id, ['action' => 'accept_time', 'confirm_accept_time' => false, 'expected_appointment_at' => '2026-11-21 09:00:00'])
+            ->assertUnprocessable();
+        $this->putJson(self::USER_REQUESTS.'/'.$id, ['action' => 'accept_time', 'confirm_accept_time' => true, 'expected_appointment_at' => '2026-11-21 10:00:00'])
+            ->assertConflict();
+        $this->assertDatabaseHas('room_requests', ['id' => $id, 'status' => 'proposed']);
+        $this->putJson(self::USER_REQUESTS.'/'.$id, ['action' => 'accept_time', 'confirm_accept_time' => true, 'expected_appointment_at' => '2026-11-21 09:00:00'])
             ->assertOk()->assertJsonPath('data.status', 'confirmed');
         $this->ownerAction($id, 'viewed')->assertConflict();
         $this->travelTo(now()->setDate(2026, 11, 21)->setTime(10, 0));
@@ -447,15 +454,59 @@ class RoomMarketplaceTest extends TestCase
         $this->assertDatabaseCount('rental_groups', 0);
     }
 
+    public function test_rental_companions_must_queue_for_this_room_without_other_pending_rentals_or_two_active_stays(): void
+    {
+        $listing = $this->listing($this->room(3));
+        $otherListing = $this->listing($this->room(3, 'TEST-MARKET-OTHER'));
+        $thirdListing = $this->listing($this->room(3, 'TEST-MARKET-THIRD'));
+        $requester = User::factory()->create(['role' => 'tenant']);
+        $request = $this->actingAs($requester)->postJson(self::USER_LISTINGS.'/'.$listing.'/requests',
+            array_replace($this->requestData('rent'), ['people' => 2]))->assertCreated()->json('data.id');
+
+        $profiles = [];
+        foreach (['Cùng phòng', 'Đang chờ phòng khác', 'Không có yêu cầu', 'Đang thuê phòng khác'] as $name) {
+            $user = User::factory()->create(['role' => 'tenant']);
+            $profile = $this->actingAs($this->owner)->postJson('/api/owner/tenants', [
+                'full_name' => $name, 'phone_number' => '0905554321',
+            ], $this->scope())->assertCreated()->json('data.id');
+            DB::table('property_memberships')->insert([
+                'property_id' => $this->property, 'user_id' => $user->id, 'tenant_id' => $profile,
+                'role' => 'member', 'status' => 'approved',
+            ]);
+            $profiles[] = $profile;
+            if ($name !== 'Không có yêu cầu') {
+                $this->rentalRequest($user, $listing);
+            }
+            if ($name === 'Đang chờ phòng khác' || $name === 'Đang thuê phòng khác') {
+                $otherRequest = $this->rentalRequest($user, $otherListing);
+                if ($name === 'Đang thuê phòng khác') {
+                    $this->moveIn($otherRequest, ['confirm_rental' => true])->assertOk();
+                    $this->moveIn($this->rentalRequest($user, $thirdListing), ['confirm_rental' => true])->assertOk();
+                }
+            }
+        }
+
+        $url = self::OWNER_REQUESTS.'/'.$request.'/companions';
+        $this->actingAs($this->owner)->getJson($url, $this->scope())
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $profiles[0]);
+        $this->getJson($url.'?q=Không', $this->scope())->assertOk()->assertJsonCount(0, 'data');
+        foreach (array_slice($profiles, 1) as $profile) {
+            $this->moveIn($request, ['confirm_rental' => true, 'companion_ids' => [$profile]])->assertUnprocessable();
+        }
+        $occupancy = $this->moveIn($request, ['confirm_rental' => true, 'companion_ids' => [$profiles[0]]])
+            ->assertOk()->json('data.occupancy_id');
+        $this->assertDatabaseHas('tenant_stays', ['occupancy_id' => $occupancy, 'tenant_id' => $profiles[0]]);
+    }
+
     private function scope(?int $property = null): array
     {
         return ['X-Property-ID' => (string) ($property ?? $this->property), 'Accept' => 'application/json'];
     }
 
-    private function room(int $capacity = 1): int
+    private function room(int $capacity = 1, string $number = 'TEST-MARKET'): int
     {
         return app(PropertyContext::class)->run($this->property, fn () => Room::create([
-            'room_number' => 'TEST-MARKET', 'capacity' => $capacity,
+            'room_number' => $number, 'capacity' => $capacity,
             'default_monthly_rent' => 2000, 'operational_status' => 'available',
         ])->id);
     }

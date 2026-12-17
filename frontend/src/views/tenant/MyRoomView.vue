@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useLiveRefresh } from '@/composables/useLiveRefresh'
 import PdfDownloadButton from '@/components/billing/PdfDownloadButton.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -13,10 +14,14 @@ import { formatMoney } from '@/lib/format'
 import { formatUnitPrice } from '@/lib/unit-price'
 import { formatDateTime } from '@/lib/notifications'
 import type { MyStay } from '@/types/tenant'
-const { data: stay, loading, error, status, load, refresh } = useTenantResource<MyStay | null>('/current-stay', false)
+const route = useRoute()
+const occupancyId = computed(() => typeof route.query.occupancy_id === 'string' && /^[1-9]\d*$/.test(route.query.occupancy_id)
+  ? route.query.occupancy_id : '')
+const { data: stay, loading, error, status, load, refresh } = useTenantResource<MyStay | null>(
+  () => occupancyId.value ? `/current-stay?occupancy_id=${occupancyId.value}` : '/current-stay', false)
 const roomContext = computed(() => [stay.value?.property?.name, stay.value?.room.area_label].filter(Boolean).join(' · '))
 const meterFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 })
-void load()
+watch(occupancyId, () => { void load() }, { immediate: true })
 useLiveRefresh('property', () => !loading.value ? refresh() : false)
 </script>
 <template>
@@ -28,6 +33,7 @@ useLiveRefresh('property', () => !loading.value ? refresh() : false)
         <p>Xem giá thuê, dịch vụ đang sử dụng và thông tin cư trú.</p>
       </div>
       <div class="residence-actions">
+        <RouterLink v-if="stay" class="record-link" to="/tenant/stays">Xem các phòng đã thuê</RouterLink>
         <UiButton variant="secondary" :loading="loading" @click="load"><WorkspaceIcon name="refresh" />Làm mới thông tin</UiButton>
         <RouterLink v-if="stay && !loading" class="rb7-action" to="/tenant/invoices"><WorkspaceIcon name="invoice" />Xem hóa đơn</RouterLink>
       </div>

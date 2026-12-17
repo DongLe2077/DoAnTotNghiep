@@ -35,7 +35,9 @@ class ProfileController extends Controller
 
     public function currentStay(Request $request): JsonResponse
     {
-        $stay = $this->portal->currentStay($request->user('web'));
+        $filters = $request->validate(['occupancy_id' => ['sometimes', 'integer', 'min:1']]);
+        $stay = $this->portal->currentStay($request->user('web'),
+            occupancyId: isset($filters['occupancy_id']) ? (int) $filters['occupancy_id'] : null);
         $stay?->setRelation('portalProperty', app(RentalPropertyProfile::class)->current());
 
         return response()->json(['data' => $stay === null ? null : new MyStayResource($stay)]);

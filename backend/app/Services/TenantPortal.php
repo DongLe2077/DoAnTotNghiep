@@ -30,12 +30,14 @@ class TenantPortal
                 ->whereNull('ended_at')->where('started_at', '<=', $at)]);
     }
 
-    public function currentStay(User $actor, bool $withServices = true): ?TenantStay
+    public function currentStay(User $actor, bool $withServices = true, ?int $occupancyId = null): ?TenantStay
     {
         $at = now();
 
         $stay = $this->stays($actor)->whereNull('moved_out_at')
             ->whereHas('occupancy', fn ($query) => $query->whereNull('ended_at')->where('started_at', '<=', $at))
+            ->when($occupancyId !== null, fn ($query) => $query->where('occupancy_id', $occupancyId))
+            ->orderByDesc('moved_in_at')->orderByDesc('id')
             ->first();
 
         if ($stay !== null && $withServices) {

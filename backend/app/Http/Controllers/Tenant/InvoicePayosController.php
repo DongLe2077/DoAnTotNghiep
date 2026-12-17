@@ -16,11 +16,11 @@ class InvoicePayosController extends Controller
         abort_unless($gateway->configured(), 404);
         $visible = $invoices->query(tenantUserId: $request->user('web')->id)->findOrFail($invoice);
 
-        return response()->json(['data' => $payments->state($visible)]);
+        return response()->json(['data' => $payments->state($visible)], headers: ['Cache-Control' => 'no-store']);
     }
 
     public function store(Request $request, string $invoice, InvoicePayos $payments): JsonResponse
     {
-        return response()->json(['data' => $payments->start((int) $invoice, $request->user('web')->id)]);
+        return response()->json(['data' => $payments->start((int) $invoice, $request->user('web')->id)], headers: ['Cache-Control' => 'no-store']);
     }
 }

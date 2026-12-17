@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useConfirmWave } from '@/composables/useConfirmWave'
+const { waveState, startWave, showSuccess } = useConfirmWave()
 import { useLiveRefresh } from '@/composables/useLiveRefresh'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -137,8 +139,9 @@ function begin(row: OwnerRoomRequest, next: string) {
 
 async function submit(immediateRow?: OwnerRoomRequest) {
   const row = immediateRow ?? selected.value
+  startWave()
   const next = immediateRow ? 'move_in' : action.value
-  if (!row || busy.value || (!immediateRow && next === 'move_in' && profileDecision.value === null)) return
+  if (!row || waveState.value !== 'idle' || busy.value || (!immediateRow && next === 'move_in' && profileDecision.value === null)) return
   busy.value = true
   success.value = ''
   error.value = ''
@@ -158,6 +161,7 @@ async function submit(immediateRow?: OwnerRoomRequest) {
         appointment_at: next === 'propose' ? marketTimestamp(appointment.value) : null,
       })
     }
+    await showSuccess()
     const movedIn = next === 'move_in'
     success.value = movedIn ? 'Đã ghi nhận nhận phòng. Người thuê có thể mở Khu trọ của tôi để xem phòng.' : 'Đã cập nhật yêu cầu.'
     selected.value = undefined
@@ -306,7 +310,10 @@ useLiveRefresh('property', () => !busy.value && !createBusy.value && !loading.va
                 <RequestTenantProfile v-model="profileDecision" source="request" :contact-name="row.contact_name"
                   :contact-phone="row.contact_phone" :linked-id="row.tenant_id" :linked-name="row.tenant_name"
                   :linked-phone="row.tenant_phone" :candidates="row.profile_candidates" :disabled="busy" />
-                <RemotePicker v-if="row.people > 1" v-model="companions" path="/tenants" label-key="full_name" :label="'Chọn ' + (row.people - 1) + ' hồ sơ người đi cùng'" multiple />
+                <template v-if="row.people > 1">
+                  <p class="help-text">Chỉ chọn hồ sơ có yêu cầu thuê đang xử lý cho phòng này, không chờ phòng khác và còn đủ điều kiện thuê thêm phòng.</p>
+                  <RemotePicker v-model="companions" :path="`/marketplace/requests/${row.id}/companions`" label-key="full_name" :label="'Chọn ' + (row.people - 1) + ' hồ sơ người đi cùng'" multiple />
+                </template>
                 <label>Phản hồi cho khách<textarea v-model.trim="note" class="ui-input" rows="2" maxlength="500" /></label>
               </template>
               <template v-else>
@@ -314,12 +321,12 @@ useLiveRefresh('property', () => !busy.value && !createBusy.value && !loading.va
                 <label>{{ row.guest_appointment ? 'Ghi chú lịch xem' : 'Phản hồi cho khách' }}<textarea v-model.trim="note" class="ui-input" rows="2" maxlength="500" /></label>
               </template>
               <div class="button-row">
-                <UiButton type="submit" :loading="busy" :disabled="action === 'move_in' && profileDecision === null">{{ action === 'move_in' ? 'Xác nhận và ghi nhận nhận phòng' : 'Lưu phản hồi' }}</UiButton>
+                <UiButton type="submit" :confirm-state="waveState !== 'idle' ? waveState : busy ? 'loading' : 'idle'" :disabled="action === 'move_in' && profileDecision === null">{{ action === 'move_in' ? 'Xác nhận và ghi nhận nhận phòng' : 'Lưu phản hồi' }}</UiButton>
                 <UiButton variant="secondary" :disabled="busy" @click="selected = undefined; error = ''">Đóng</UiButton>
               </div>
             </form>
             <div v-else class="button-row request-actions">
-              <UiButton v-if="canConfirmImmediately(row)" :disabled="busy" @click="submit(row)">
+              <UiButton v-if="canConfirmImmediately(row)" :confirm-state="waveState !== 'idle' ? waveState : busy ? 'loading' : 'idle'" :disabled="busy" @click="submit(row)">
                 {{ row.status === 'accepted' ? 'Xác nhận nhận phòng ngay' : 'Xác nhận cho thuê ngay' }}
               </UiButton>
               <UiButton v-for="(label, key) in actions(row)" :key="key" :class="'request-action--' + key"

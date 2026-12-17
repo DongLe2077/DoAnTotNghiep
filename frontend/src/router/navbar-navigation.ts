@@ -1,3 +1,5 @@
+import type { User } from '@/types/auth'
+
 export interface NavbarLink { label: string; to: string; icon: string }
 export interface NavbarSection { label: string; items: NavbarLink[] }
 
@@ -46,9 +48,10 @@ export const tenantMain: NavbarLink[] = [
 ]
 
 export const myStays: NavbarLink = { label: 'Lịch sử cư trú', to: '/tenant/stays', icon: 'calendar' }
+const tenantRoom: NavbarLink = { ...tenantMain[0]!, label: 'Phòng của tôi' }
 
 export const tenantDirectory: NavbarSection = { label: 'Nơi ở', items: [
-  ...tenantMain.map(link => link.to === '/tenant' ? { ...link, label: 'Phòng của tôi' } : link),
+  ...tenantMain.map(link => link.to === tenantRoom.to ? tenantRoom : link),
   myStays,
   { label: 'Thông tin cá nhân', to: '/tenant/profile', icon: 'person' },
 ] }
@@ -58,3 +61,10 @@ export const myRequests: NavbarLink = { label: 'Yêu cầu của tôi', to: '/my
 export const chooseProperty: NavbarLink = { label: 'Chọn khu trọ', to: '/properties', icon: 'home' }
 export const myProperty: NavbarLink = { label: 'Khu trọ của tôi', to: '/tenant/workspace', icon: 'home' }
 export const account: NavbarLink = { label: 'Tài khoản', to: '/account', icon: 'person' }
+
+export function getWorkspaceLink(user: User | null | undefined): NavbarLink {
+  if (!user) return findRooms
+  if (user.needs_property) return chooseProperty
+  if (user.role === 'owner') return ownerMain[0]!
+  return user.properties ? myProperty : tenantRoom
+}

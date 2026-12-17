@@ -28,7 +28,7 @@ class PropertyBusinessIsolationTest extends TestCase
         parent::setUp();
         $this->travelTo(now()->setDate(2026, 11, 15)->setTime(9, 0));
         $this->createCashBookSchema();
-        foreach (['2026_11_09_000001_create_payos_checkout_tables', '2026_11_13_000001_create_scheduled_deletions', '2026_11_15_000001_add_property_ownership_foundation', '2026_11_15_000002_create_property_payment_settings', '2026_11_15_000003_scope_catalog_unique_keys', '2026_11_23_000003_create_checkout_requests'] as $migration) {
+        foreach (['2026_11_09_000001_create_payos_checkout_tables', '2026_11_13_000001_create_scheduled_deletions', '2026_11_15_000001_add_property_ownership_foundation', '2026_11_15_000002_create_property_payment_settings', '2026_11_15_000003_scope_catalog_unique_keys', '2026_11_23_000003_create_checkout_requests', '2026_12_17_000001_add_payment_instructions_to_payos_checkouts'] as $migration) {
             (require database_path('migrations/'.$migration.'.php'))->up();
         }
         config(['tenancy.enabled' => true, 'app.url' => 'https://rentbase.example.test']);

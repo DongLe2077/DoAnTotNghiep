@@ -62,6 +62,7 @@ if (! Schema::hasTable('meter_reading_requests')) {
 if (! Schema::hasTable('scheduled_deletions')) {
     DB::transaction(fn () => (require $backend.'/database/migrations/2026_11_13_000001_create_scheduled_deletions.php')->up());
 }
+DB::transaction(fn () => (require $backend.'/database/migrations/2026_12_16_000001_allow_two_simultaneous_room_stays.php')->up());
 
 // Adopt previous demo uploads into stable manual-demo storage, matching each stored hash.
 foreach (DB::table('maintenance_photos')->get() as $photo) {

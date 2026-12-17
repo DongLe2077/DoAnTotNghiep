@@ -9,10 +9,7 @@
 }
 .requests-content { width: min(100% - 56px, 1232px); margin-inline: auto; padding-block: 26px 56px; }
 .request-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; color: var(--color-text-secondary); font-size: 14px; }
-.request-breadcrumb a { color: var(--color-primary); text-decoration: none; }
-.request-breadcrumb a:hover { text-decoration: underline; }
 .request-breadcrumb strong { color: var(--color-text); }
-.request-breadcrumb :deep(.page-back) { border-color: transparent; background: transparent; }
 .request-intro { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 34px; }
 .request-intro h1 { display: flex; align-items: center; gap: 11px; margin: 0 0 8px; font-size: clamp(27px, 4vw, 36px); line-height: 1.2; letter-spacing: -.035em; }
 .request-intro h1 svg { width: 29px; height: 29px; }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vCountUp, vGrow, vChartTooltip } from '@/lib/data-motion'
 import { computed, ref, watch } from 'vue'
 import { chartAxis, chartMonth, chartPercent, chartScale, minorUnits } from '@/lib/charts'
 import { formatMoney } from '@/lib/format'
@@ -32,8 +33,8 @@ function label(item: MonthlyStatistics) { return `Tháng ${chartMonth(item.month
       <div class="plot-content">
         <div class="grid-lines" aria-hidden="true"><span v-for="tick in axis.ticks" :key="tick.position" :style="{ bottom: `${tick.position}%` }" /></div>
         <div class="month-columns" :style="{ gridTemplateColumns: `repeat(${series.length}, minmax(0, 1fr))` }">
-          <button v-for="item in series" :key="item.month" class="month-column" :class="{ 'is-selected': selected?.month === item.month }" :aria-label="label(item)" :title="label(item)" :aria-pressed="selected?.month === item.month" @click="selectedMonth = item.month">
-            <span class="bar-pair" aria-hidden="true"><span class="bar series-a" :style="{ '--bar-scale': barScale(item[firstKey]) }" /><span class="bar series-b" :class="{ 'is-expense': mode === 'cash' }" :style="{ '--bar-scale': barScale(item[secondKey]) }" /></span>
+          <button v-for="(item, index) in series" :key="item.month" v-chart-tooltip="label(item)" class="month-column" :class="{ 'is-selected': selected?.month === item.month }" :aria-label="label(item)" :title="label(item)" :aria-pressed="selected?.month === item.month" @click="selectedMonth = item.month">
+            <span class="bar-pair" aria-hidden="true"><span v-grow="{ value: barScale(item[firstKey]), delay: index * 40 }" class="bar series-a" :style="{ '--bar-scale': barScale(item[firstKey]) }" /><span v-grow="{ value: barScale(item[secondKey]), delay: index * 40 }" class="bar series-b" :class="{ 'is-expense': mode === 'cash' }" :style="{ '--bar-scale': barScale(item[secondKey]) }" /></span>
             <span class="month-label">{{ item.month.slice(5) }}<small>{{ item.month.slice(0, 4) }}</small></span>
           </button>
         </div>
@@ -43,7 +44,7 @@ function label(item: MonthlyStatistics) { return `Tháng ${chartMonth(item.month
     <p v-else class="help-text">Chưa có dữ liệu thống kê theo tháng.</p>
     <div v-if="selected" class="trend-detail" aria-live="polite">
       <h4>Tháng {{ chartMonth(selected.month) }}</h4>
-      <dl><div><dt>{{ firstLabel }}</dt><dd>{{ formatMoney(selected[firstKey]) }}</dd></div><div><dt>{{ secondLabel }}</dt><dd>{{ formatMoney(selected[secondKey]) }}</dd></div><div><dt>{{ mode === 'invoices' ? 'Còn cần thu' : 'Chênh lệch thu chi' }}</dt><dd>{{ formatMoney(mode === 'invoices' ? selected.invoice_outstanding : selected.cash_net) }}</dd></div></dl>
+      <dl><div><dt>{{ firstLabel }}</dt><dd v-count-up="formatMoney(selected[firstKey])">{{ formatMoney(selected[firstKey]) }}</dd></div><div><dt>{{ secondLabel }}</dt><dd v-count-up="formatMoney(selected[secondKey])">{{ formatMoney(selected[secondKey]) }}</dd></div><div><dt>{{ mode === 'invoices' ? 'Còn cần thu' : 'Chênh lệch thu chi' }}</dt><dd v-count-up="formatMoney(mode === 'invoices' ? selected.invoice_outstanding : selected.cash_net)">{{ formatMoney(mode === 'invoices' ? selected.invoice_outstanding : selected.cash_net) }}</dd></div></dl>
       <RouterLink class="record-link" :to="mode === 'invoices' ? { path: '/owner/invoices', query: { billing_month: selected.month } } : { path: '/owner/cash', query: { month: selected.month } }">{{ mode === 'invoices' ? 'Xem hóa đơn tháng này →' : 'Xem sổ thu chi tháng này →' }}</RouterLink>
     </div>
     <p class="chart-footnote">Bấm cột tháng để xem số tiền chính xác. {{ mode === 'invoices' && excluded ? `${excluded} hóa đơn cần đối chiếu đã được loại khỏi tổng tiền biểu đồ.` : mode === 'cash' ? 'Chênh lệch thu chi không phải lợi nhuận kế toán.' : '' }}</p>

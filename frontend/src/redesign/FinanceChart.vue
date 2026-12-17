@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { vCountUp, vGrow, vChartTooltip } from '@/lib/data-motion'
+import { computed, ref, watch } from 'vue'
 import { formatMoney } from '@/lib/format'
 import type { MonthlyStatistics } from '@/types/reporting'
 
-const props = defineProps<{ periods: MonthlyStatistics[] }>()
+const props = defineProps<{ periods: MonthlyStatistics[]; month: string }>()
 const selection = ref('')
+watch(() => props.month, () => { selection.value = '' })
 const selected = computed(() => props.periods.find(p => p.month === selection.value) ?? props.periods.at(-1))
 const max = computed(() => {
   const peak = Math.max(1, ...props.periods.flatMap(p => [Number(p.cash_income), Number(p.cash_expense)]))
@@ -30,9 +32,9 @@ const height = (value: string) => Math.max(0, Number(value)) / max.value * 100 +
       <div class="rb7-chart-body">
         <div class="rb7-gridlines" aria-hidden="true"><i v-for="tick in axis" :key="tick" /></div>
         <div class="rb7-periods">
-          <button v-for="p in periods" :key="p.month" type="button" :aria-label="'Tháng ' + label(p)"
+          <button v-for="(p, index) in periods" :key="p.month" v-chart-tooltip="`Tháng ${label(p)}\nThực thu: ${formatMoney(p.cash_income)}\nThực chi: ${formatMoney(p.cash_expense)}`" type="button" :aria-label="'Tháng ' + label(p)"
             :aria-pressed="p.month === selected?.month" @click="selection = p.month">
-            <span class="rb7-bars" aria-hidden="true"><i :style="{ height: height(p.cash_income) }" /><i :style="{ height: height(p.cash_expense) }" /></span>
+            <span class="rb7-bars" aria-hidden="true"><i v-grow="{ value: 1, delay: index * 40 }" :style="{ height: height(p.cash_income) }" /><i v-grow="{ value: 1, delay: index * 40 }" :style="{ height: height(p.cash_expense) }" /></span>
             <span aria-hidden="true">T{{ month(p) }}</span>
           </button>
         </div>
@@ -41,9 +43,9 @@ const height = (value: string) => Math.max(0, Number(value)) / max.value * 100 +
     <p class="rb7-unit">Đơn vị {{ unit === 1_000_000 ? 'triệu đồng' : unit === 1_000 ? 'nghìn đồng' : 'đồng' }}</p>
     <div v-if="selected" class="rb7-month" aria-live="polite">
       <strong>Tháng {{ label(selected) }}</strong>
-      <span>Thu <b>{{ formatMoney(selected.cash_income) }}</b></span>
-      <span>Chi <b>{{ formatMoney(selected.cash_expense) }}</b></span>
-      <span>Chênh lệch <b :class="{ 'rb7-negative': Number(selected.cash_net) < 0 }">{{ formatMoney(selected.cash_net) }}</b></span>
+      <span>Thu <b v-count-up="formatMoney(selected.cash_income)">{{ formatMoney(selected.cash_income) }}</b></span>
+      <span>Chi <b v-count-up="formatMoney(selected.cash_expense)">{{ formatMoney(selected.cash_expense) }}</b></span>
+      <span>Chênh lệch <b v-count-up="formatMoney(selected.cash_net)" :class="{ 'rb7-negative': Number(selected.cash_net) < 0 }">{{ formatMoney(selected.cash_net) }}</b></span>
     </div>
     <details>
       <summary>Xem số liệu theo tháng</summary>

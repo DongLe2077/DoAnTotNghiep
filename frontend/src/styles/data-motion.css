@@ -1,0 +1,70 @@
+/* Animation layers only: existing colors, typography, spacing and grids are unchanged. */
+@property --data-sweep {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 100%;
+}
+[data-motion-ring] { mask-image: conic-gradient(#000 0% var(--data-sweep), transparent var(--data-sweep) 100%); }
+.dashboard-page .dashboard-meter > span,
+.rb7-chart .rb7-bars > i {
+  transition: width 1400ms cubic-bezier(.16, 1, .3, 1), height 1400ms cubic-bezier(.16, 1, .3, 1), filter 160ms ease;
+}
+.trend-chart .bar[data-motion-bar] { transition: filter 160ms ease, background-color 180ms ease; }
+.rb7-chart .rb7-periods button:hover .rb7-bars > i,
+.rb7-chart .rb7-periods button:focus-visible .rb7-bars > i,
+.trend-chart .month-column:hover .bar,
+.trend-chart .month-column:focus-visible .bar { filter: brightness(1.12) drop-shadow(0 0 4px rgb(33 76 199 / 22%)); }
+.dashboard-page .dashboard-meter > span:hover { filter: brightness(1.12); }
+.data-tooltip-host, .data-line-host { position: relative; }
+.data-tooltip-host[data-chart-tooltip]::after,
+.data-line-host[data-chart-tooltip]::after {
+  content: attr(data-chart-tooltip);
+  position: absolute;
+  z-index: 5;
+  left: var(--data-tip-x, 0px);
+  width: 220px;
+  max-width: calc(100% - 16px);
+  padding: 9px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: 0 6px 24px rgb(24 40 63 / 14%);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: pre-line;
+  pointer-events: none;
+  transition: left 100ms ease, top 100ms ease;
+  animation: data-tip-in 140ms ease both;
+}
+.data-tooltip-host[data-chart-tooltip]::after { top: var(--data-tip-y, 0px); }
+.data-line-host[data-chart-tooltip]::after { bottom: calc(100% + 6px); }
+.data-line-host::before {
+  content: '';
+  position: absolute;
+  left: var(--data-line-x);
+  top: var(--data-line-y);
+  width: var(--data-line-width);
+  height: var(--data-line-height);
+  background: linear-gradient(color-mix(in srgb, var(--data-line-color) 20%, transparent), transparent);
+  clip-path: var(--data-line-area);
+  pointer-events: none;
+}
+.finance-sparkline.data-line-active {
+  background: linear-gradient(currentColor, currentColor) var(--data-crosshair-x) 50% / 1px 100% no-repeat;
+}
+.finance-sparkline circle { transition: cx 100ms ease, cy 100ms ease, filter 160ms ease; }
+.finance-sparkline.data-line-active circle { filter: drop-shadow(0 0 3px currentColor); }
+@keyframes data-tip-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-page .dashboard-meter > span, .rb7-chart .rb7-bars > i, .trend-chart .bar[data-motion-bar],
+  .finance-sparkline circle, .data-tooltip-host::after, .data-line-host::after { transition: none; animation: none; }
+  /* Explicit in-app opt-in, without changing the Windows/browser accessibility setting. */
+  [data-chart-motion='on'] .dashboard-meter > span,
+  [data-chart-motion='on'] .rb7-bars > i {
+    transition-property: width, height, filter;
+    transition-duration: 1400ms, 1400ms, 160ms !important;
+    transition-timing-function: cubic-bezier(.16, 1, .3, 1);
+  }
+}

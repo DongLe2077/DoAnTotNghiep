@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import JoinPropertyPanel from '@/components/tenancy/JoinPropertyPanel.vue'
+import PageReturnLink from '@/components/ui/PageReturnLink.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import OwnerField from '@/components/owner/OwnerField.vue'
 import { api, prepareCsrf, toApiError } from '@/lib/api'
 import { selectProperty } from '@/lib/property-selection'
 import { useAuthStore } from '@/stores/auth'
+import { getWorkspaceLink } from '@/router/navbar-navigation'
 
 type Property = { id: number; name: string; address: string; role: string }
 
 const auth = useAuthStore()
+const workspace = computed(() => getWorkspaceLink(auth.user))
 const canCreate = computed(() => auth.user?.can_create_property === true)
 const properties = ref<Property[]>([])
 const loading = ref(true)
@@ -94,6 +97,9 @@ onMounted(() => load())
 
 <template>
   <main class="property-page rb7-theme property-selection-refresh">
+    <div v-if="workspace.to !== '/properties'">
+      <PageReturnLink inline :to="workspace.to">{{ workspace.label }}</PageReturnLink>
+    </div>
     <h1>Khu trọ của bạn</h1>
     <p class="help-text">{{ canCreate ? 'Chọn khu đã được duyệt, nhập mã mời hoặc tạo khu mới.' : 'Chọn khu đã được duyệt hoặc nhập mã mời của chủ trọ.' }}</p>
     <p v-if="error && !creating" class="form-error" role="alert">{{ error }}</p>

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { RouterLink, useRouter, type RouteLocationRaw } from 'vue-router'
 
 defineOptions({ inheritAttrs: false })
-const props = defineProps<{ to: RouteLocationRaw; keepListQuery?: boolean }>()
+const props = defineProps<{ to: RouteLocationRaw; keepListQuery?: boolean; inline?: boolean }>()
 const router = useRouter()
 const previousList = computed(() => {
   const previous = router.options.history.state.back
@@ -19,7 +19,14 @@ function goToPreviousList(event: MouseEvent) {
 </script>
 
 <template>
-  <Teleport defer to="#page-return">
-    <RouterLink v-bind="$attrs" class="back-link" :to="previousList ?? to" @click.capture="goToPreviousList">← <slot /></RouterLink>
+  <Teleport defer to="#page-return" :disabled="inline">
+    <RouterLink v-bind="$attrs" class="back-link" :to="previousList ?? to" @click.capture="goToPreviousList">
+      <span aria-hidden="true">←</span>
+      <span>Về <slot /></span>
+    </RouterLink>
   </Teleport>
 </template>
+
+<style scoped>
+.back-link { gap: 6px; }
+</style>

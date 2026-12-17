@@ -7,6 +7,7 @@ import UiNotice from '@/components/ui/UiNotice.vue'
 import OwnerField from '@/components/owner/OwnerField.vue'
 import OccupancyPicker from '@/components/billing/OccupancyPicker.vue'
 import InvoiceLines from '@/components/billing/InvoiceLines.vue'
+import MeterReadings from '@/components/billing/MeterReadings.vue'
 import { localEventTime, useOwnerApi } from '@/composables/useOwnerApi'
 import { registerReloadBlocker } from '@/lib/reload-safety'
 import { toApiError } from '@/lib/api'
@@ -48,6 +49,8 @@ const hasDetails = computed(() => !oneTime.value || Boolean((oneTimeServiceId.va
 const previewHeading = ref<HTMLElement | null>(null)
 const previewError = ref<HTMLElement | null>(null)
 const statusMessage = ref<HTMLElement | null>(null)
+const meterPanel = ref<HTMLElement | null>(null)
+const metersOpen = ref(false)
 let alive = true, sequence = 0, detailSequence = 0
 const releaseReloadGuard = registerReloadBlocker(() => !!occupancyId.value || !!preview.value || client.busy.value)
 onBeforeUnmount(releaseReloadGuard)
@@ -82,14 +85,31 @@ const selectedServiceIds = computed(() => serviceOptions.value
 
 watch([occupancyId, month, kind, description, amount, oneTimeServiceId, excludedServiceIds], () => { sequence++; preview.value = null; reviewing.value = false; confirm.value = false; message.value = ''; client.clearError() })
 watch(oneTime, active => {
+  metersOpen.value = false
   if (active && oneTimeServices.value === null) void loadOneTimeServices()
 })
 watch([occupancyId, month], () => {
   detailSequence++
+  metersOpen.value = false
   occupancy.value = null
   excludedServiceIds.value = []
   representative.value = ''
 }, { flush: 'sync' })
+
+async function showMeters() {
+  metersOpen.value = true
+  await nextTick()
+  meterPanel.value?.focus({ preventScroll: true })
+  meterPanel.value?.scrollIntoView({ block: 'start' })
+}
+
+function metersChanged() {
+  sequence++
+  preview.value = null
+  reviewing.value = false
+  confirm.value = false
+  client.clearError()
+}
 
 async function loadSelectedOccupancy(selection: Occupancy) {
   const id = selection.id
@@ -314,9 +334,14 @@ onBeforeUnmount(() => { alive = false; sequence++; detailSequence++ })
       <p v-if="client.error.value" ref="previewError" class="form-error issue-feedback" role="alert" tabindex="-1">{{ client.error.value }}</p>
       <div class="button-row">
         <UiButton type="submit" :loading="client.busy.value" :disabled="!occupancyId || !occupancy || !month || !hasDetails || reviewing">Xem trước hóa đơn</UiButton>
-        <RouterLink v-if="occupancyId && !oneTime" class="record-link" :to="{ path: '/owner/meters', query: { occupancy_id: occupancyId, billing_month: month } }">Ghi / kiểm tra điện nước</RouterLink>
+        <UiButton v-if="!oneTime" variant="secondary" :disabled="!occupancy || !month || client.busy.value" @click="showMeters">Ghi / kiểm tra điện nước</UiButton>
       </div>
     </form>
+
+    <div v-if="metersOpen && occupancyId && month && !oneTime" ref="meterPanel" class="issue-feedback" tabindex="-1">
+      <MeterReadings :invoice-context="{ occupancyId, month }" @changed="metersChanged" />
+      <p class="help-text">Sau khi lưu chỉ số, chọn Xem trước hóa đơn để tính lại tiền điện nước.</p>
+    </div>
 
     <section v-if="occupancy?.ended_at && !occupancy.representatives?.length" class="record-card issue-panel">
       <h2>Bổ sung đại diện lịch sử</h2>
@@ -351,7 +376,7 @@ onBeforeUnmount(() => { alive = false; sequence++; detailSequence++ })
       <template v-else>
         <UiNotice v-if="preview.blockers.length" tone="warning" title="Cần xử lý trước khi phát hành">
           <ul><li v-for="blocker in preview.blockers" :key="blocker">{{ blocker }}</li></ul>
-          <RouterLink v-if="occupancyId && preview.invoice_kind === 'monthly'" class="record-link" :to="{ path: '/owner/meters', query: { occupancy_id: occupancyId, billing_month: month } }">Mở chỉ số điện nước của đợt thuê</RouterLink>
+          <UiButton v-if="occupancyId && preview.invoice_kind === 'monthly'" variant="secondary" @click="showMeters">Mở chỉ số điện nước của đợt thuê</UiButton>
         </UiNotice>
         <UiNotice v-if="preview.warnings.length" tone="warning">
           <ul><li v-for="warning in preview.warnings" :key="warning">{{ warning }}</li></ul>

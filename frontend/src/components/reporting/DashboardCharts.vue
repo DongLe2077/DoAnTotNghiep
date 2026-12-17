@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vCountUp, vGrow, vSweep, vSparkline, vChartTooltip } from '@/lib/data-motion'
 import { computed } from 'vue'
 import DashboardInvoiceChart from './DashboardInvoiceChart.vue'
 import DashboardTrendChart from './DashboardTrendChart.vue'
@@ -45,6 +46,7 @@ const sparkline = computed(() => {
   const peak = values.reduce((max, value) => value > max ? value : max, 0n)
   return values.map((value, index) => ({
     x: 4 + 132 * index / (values.length - 1),
+    label: `${chartMonth(props.data.monthly_series[index]!.month)} · ${formatMoney(props.data.monthly_series[index]!.cash_income)}`,
     y: 49 - 41 * chartPercent(value, peak) / 100,
   }))
 })
@@ -58,24 +60,24 @@ const sparkline = computed(() => {
         <div class="finance-heading">
           <h2 id="finance-title">Thực thu trong kỳ</h2>
           <span v-if="incomeChange !== null" class="finance-comparison">
-            <strong class="finance-change" :class="{ 'finance-change--down': incomeChange < 0 }">{{ changeFormat.format(incomeChange) }}%</strong>
+            <strong v-count-up="`${changeFormat.format(incomeChange)}%`" class="finance-change" :class="{ 'finance-change--down': incomeChange < 0 }">{{ changeFormat.format(incomeChange) }}%</strong>
             <span>so với tháng trước</span>
           </span>
         </div>
         <div class="finance-current">
           <RouterLink class="finance-amount" :to="{ path: '/owner/cash', query: { month: data.month } }">
-            <span class="sr-only">Thực thu tháng {{ data.month }}</span><strong>{{ formatMoney(data.cash_flow.total_income) }}</strong>
+            <span class="sr-only">Thực thu tháng {{ data.month }}</span><strong v-count-up="formatMoney(data.cash_flow.total_income)">{{ formatMoney(data.cash_flow.total_income) }}</strong>
           </RouterLink>
-          <svg v-if="sparkline.length" class="finance-sparkline" viewBox="0 0 140 53" aria-hidden="true" focusable="false">
+          <svg v-if="sparkline.length" v-sparkline="{ points: sparkline, period: data.month }" class="finance-sparkline" viewBox="0 0 140 53" aria-hidden="true" focusable="false">
             <polyline :points="sparkline.map(point => `${point.x},${point.y}`).join(' ')" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
             <circle :cx="sparkline.at(-1)?.x" :cy="sparkline.at(-1)?.y" r="3.5" fill="currentColor" />
           </svg>
         </div>
         <dl class="record-facts">
-          <div><dt>Thực chi</dt><dd>{{ formatMoney(data.cash_flow.expense_total) }}</dd></div>
-          <div><dt>Chênh lệch thu chi</dt><dd :class="net < 0n ? 'finance-negative' : 'finance-positive'">{{ formatMoney(data.cash_flow.net_cash_flow) }}</dd></div>
+          <div><dt>Thực chi</dt><dd v-count-up="formatMoney(data.cash_flow.expense_total)">{{ formatMoney(data.cash_flow.expense_total) }}</dd></div>
+          <div><dt>Chênh lệch thu chi</dt><dd v-count-up="formatMoney(data.cash_flow.net_cash_flow)" :class="net < 0n ? 'finance-negative' : 'finance-positive'">{{ formatMoney(data.cash_flow.net_cash_flow) }}</dd></div>
         </dl>
-        <div class="dashboard-meter finance-meter" aria-hidden="true"><span :style="{ width: netShare + '%', background: '#179a78' }" /></div>
+        <div class="dashboard-meter finance-meter" aria-hidden="true"><span v-grow="{ value: 1, axis: 'x' }" v-chart-tooltip="`Chênh lệch thu chi: ${formatMoney(data.cash_flow.net_cash_flow)}\n${netShare}%`" :style="{ width: netShare + '%', background: '#179a78' }" /></div>
       </section>
       <section class="record-card rooms-panel" aria-labelledby="rooms-title">
         <header>
@@ -84,23 +86,23 @@ const sparkline = computed(() => {
         </header>
         <div class="rooms-summary">
           <div>
-            <p class="room-count"><strong>{{ data.rooms.total_count }}</strong> phòng</p>
-            <div class="dashboard-meter" aria-hidden="true"><span v-for="item in slices" :key="item.key" :style="{ width: item.percent + '%', background: item.color }" /></div>
+            <p class="room-count"><strong v-count-up="data.rooms.total_count">{{ data.rooms.total_count }}</strong> phòng</p>
+            <div class="dashboard-meter" aria-hidden="true"><span v-for="(item, index) in slices" :key="item.key" v-grow="{ value: 1, axis: 'x', delay: index * 40 }" v-chart-tooltip="`${item.label}: ${item.count} phòng · ${item.percent}%`" :style="{ width: item.percent + '%', background: item.color }" /></div>
             <ul class="dashboard-legend rooms-legend">
               <li v-for="item in rooms" :key="item.key">
                 <RouterLink v-if="item.key === 'vacant'" class="rooms-legend-link" to="/owner/rooms">
                   <span class="legend-item"><i :style="{ background: item.color }" aria-hidden="true" />{{ item.label }}</span>
-                  <span class="rooms-legend-count"><strong>{{ item.count }}</strong> phòng</span>
+                  <span class="rooms-legend-count"><strong v-count-up="item.count">{{ item.count }}</strong> phòng</span>
                 </RouterLink>
                 <template v-else>
                   <span class="legend-item"><i :style="{ background: item.color }" aria-hidden="true" />{{ item.label }}</span>
-                  <span class="rooms-legend-count"><strong>{{ item.count }}</strong> phòng</span>
+                  <span class="rooms-legend-count"><strong v-count-up="item.count">{{ item.count }}</strong> phòng</span>
                 </template>
               </li>
             </ul>
           </div>
-          <div class="rooms-ring" :style="{ background: ringBackground }" aria-hidden="true">
-            <span v-for="slice in slices.filter(item => item.percent >= 5)" :key="slice.key" :class="{ 'rooms-ring-label--light': slice.key !== 'occupied' }" :style="{ left: slice.x + '%', top: slice.y + '%' }">{{ Math.round(slice.percent) }}%</span>
+          <div v-sweep="data.month + rooms.map(item => item.count).join(',')" class="rooms-ring" :style="{ background: ringBackground }" aria-hidden="true">
+            <span v-for="slice in slices.filter(item => item.percent >= 5)" :key="slice.key" :class="{ 'rooms-ring-label--light': slice.key !== 'occupied' }" :style="{ left: slice.x + '%', top: slice.y + '%' }" v-count-up="`${Math.round(slice.percent)}%`">{{ Math.round(slice.percent) }}%</span>
           </div>
         </div>
       </section>
@@ -111,8 +113,8 @@ const sparkline = computed(() => {
         <span class="chart-kicker">Mọi kỳ</span>
         <h2 id="tracking-title">Cần theo dõi</h2>
         <dl class="record-facts">
-          <div><dt><RouterLink class="finance-negative" to="/owner/receivables?due_status=overdue"><WorkspaceIcon name="warning" /> <span>Công nợ quá hạn</span></RouterLink></dt><dd class="finance-negative">{{ formatMoney(data.receivables.overdue_amount ?? '0.00') }}</dd></div>
-          <div><dt><RouterLink class="tracking-repairs" to="/owner/maintenance"><WorkspaceIcon name="repair" /> <span>Yêu cầu sửa chữa đang mở</span></RouterLink></dt><dd class="tracking-repairs">{{ data.maintenance.open_count }} yêu cầu</dd></div>
+          <div><dt><RouterLink class="finance-negative" to="/owner/receivables?due_status=overdue"><WorkspaceIcon name="warning" /> <span>Công nợ quá hạn</span></RouterLink></dt><dd class="finance-negative" v-count-up="formatMoney(data.receivables.overdue_amount ?? '0.00')">{{ formatMoney(data.receivables.overdue_amount ?? '0.00') }}</dd></div>
+          <div><dt><RouterLink class="tracking-repairs" to="/owner/maintenance"><WorkspaceIcon name="repair" /> <span>Yêu cầu sửa chữa đang mở</span></RouterLink></dt><dd class="tracking-repairs" v-count-up="`${data.maintenance.open_count} yêu cầu`">{{ data.maintenance.open_count }} yêu cầu</dd></div>
         </dl>
       </section>
     </div>

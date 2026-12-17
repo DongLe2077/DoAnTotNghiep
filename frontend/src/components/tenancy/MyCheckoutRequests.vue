@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useConfirmWave } from '@/composables/useConfirmWave'
+const { waveState, startWave, showSuccess } = useConfirmWave()
 import { computed, ref } from 'vue'
 import OwnerPager from '@/components/owner/OwnerPager.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -32,15 +34,17 @@ function open(action: 'submit' | 'withdraw') {
 }
 
 async function submit() {
+  startWave()
   const action = change.value
   const occupancy = props.stay?.occupancy_id
   const id = pending.value?.id
-  if (!representative.value || !occupancy || !action || busy.value || (action === 'withdraw' && !id)) return
+  if (!representative.value || !occupancy || !action || waveState.value !== 'idle' || busy.value || (action === 'withdraw' && !id)) return
 
   actionError.value = ''
   try {
     if (action === 'withdraw') await remove(endpoint + '/' + id)
     else await post('/occupancies/' + occupancy + endpoint, {})
+    await showSuccess()
     change.value = undefined
     notice.value = action === 'withdraw' ? 'Đã rút yêu cầu trả phòng.' : 'Đã gửi yêu cầu trả phòng cho chủ trọ.'
     await load(1)
@@ -86,7 +90,7 @@ async function submit() {
       <UiNotice v-if="actionError" tone="danger">{{ actionError }}</UiNotice>
       <template #actions>
         <UiButton variant="secondary" :disabled="busy" @click="change = undefined">Hủy</UiButton>
-        <UiButton :loading="busy" :disabled="!representative || (change === 'withdraw' && !pending)" @click="submit">{{ change === 'withdraw' ? 'Xác nhận rút' : 'Gửi yêu cầu' }}</UiButton>
+        <UiButton :confirm-state="waveState !== 'idle' ? waveState : busy ? 'loading' : 'idle'" :disabled="!representative || (change === 'withdraw' && !pending)" @click="submit">{{ change === 'withdraw' ? 'Xác nhận rút' : 'Gửi yêu cầu' }}</UiButton>
       </template>
     </UiDialog>
   </section>

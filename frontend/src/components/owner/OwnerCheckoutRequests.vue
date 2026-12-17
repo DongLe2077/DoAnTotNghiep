@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useConfirmWave } from '@/composables/useConfirmWave'
+const { waveState, startWave, showSuccess } = useConfirmWave()
 import { ref, useId, watch } from 'vue'
 import OwnerPager from '@/components/owner/OwnerPager.vue'
 import UiBadge from '@/components/ui/UiBadge.vue'
@@ -36,8 +38,9 @@ function open(row: CheckoutApplication, next: 'confirm' | 'reject') {
 }
 
 async function submit() {
+  startWave()
   const row = selected.value
-  if (!row || busy.value) return
+  if (!row || waveState.value !== 'idle' || busy.value) return
   const next = action.value
   if (next === 'reject' && !reason.value.trim()) {
     error.value = 'Hãy nhập lý do từ chối.'
@@ -48,6 +51,7 @@ async function submit() {
   try {
     await write('post', endpoint + '/' + row.id + '/' + next,
       next === 'confirm' ? { ended_at: eventPayload(endedAt.value) } : { reason: reason.value.trim() })
+    await showSuccess()
     selected.value = undefined
     notice.value = next === 'confirm' ? 'Đã xác nhận trả phòng.' : 'Đã từ chối yêu cầu trả phòng.'
     await load()
@@ -109,7 +113,7 @@ async function submit() {
       </form>
       <template #actions>
         <UiButton variant="secondary" :disabled="busy" @click="selected = undefined">Hủy</UiButton>
-        <UiButton type="submit" :form="formId" :loading="busy">{{ action === 'confirm' ? 'Xác nhận' : 'Gửi lý do từ chối' }}</UiButton>
+        <UiButton type="submit" :form="formId" :confirm-state="waveState !== 'idle' ? waveState : busy ? 'loading' : 'idle'">{{ action === 'confirm' ? 'Xác nhận' : 'Gửi lý do từ chối' }}</UiButton>
       </template>
     </UiDialog>
   </section>

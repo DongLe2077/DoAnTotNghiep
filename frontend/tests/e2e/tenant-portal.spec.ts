@@ -23,6 +23,48 @@ async function login(page: Page, username: string) {
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
   await expect(page).toHaveURL(username === 'e2e_owner' ? '/owner' : '/tenant')
 }
+
+test('Confirm Wave preserves the save button size and confirms a successful profile update', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await login(page, 'e2e_notify_tenant')
+  await page.goto('/tenant/profile')
+  await page.getByRole('button', { name: 'Cập nhật quê quán' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Cập nhật quê quán' })
+  const save = dialog.getByRole('button', { name: 'Lưu quê quán' })
+  const size = () => save.evaluate(button => {
+    const { width, height } = button.getBoundingClientRect()
+    return { width, height }
+  })
+  await dialog.getByLabel('Quê quán', { exact: true }).fill('Huế')
+  await expect(save).toHaveAttribute('data-confirm-state', 'idle')
+  const idleSize = await size()
+  let releaseSave!: () => void
+  const holdSave = new Promise<void>(resolve => { releaseSave = resolve })
+  await page.route('**/api/tenant/profile', async route => {
+    if (route.request().method() === 'PATCH') await holdSave
+    await route.continue()
+  })
+
+  try {
+    await save.click()
+    await expect(save).toBeDisabled()
+    await expect(save).toHaveAttribute('aria-busy', 'true')
+    await expect(save).toHaveCSS('pointer-events', 'none')
+    await expect(save.locator('.confirm-dots span')).toHaveCount(3)
+    await expect(save.locator('.confirm-dots span').first()).toHaveCSS('animation-name', 'none')
+    expect(await size()).toEqual(idleSize)
+  } finally {
+    releaseSave()
+  }
+
+  await expect(save).toHaveAttribute('data-confirm-state', 'success')
+  await expect(save.locator('.confirm-dots')).toHaveCount(0)
+  await expect(save.locator('.confirm-check')).toBeVisible()
+  expect(await size()).toEqual(idleSize)
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('Đã cập nhật quê quán.', { exact: true })).toBeVisible()
+})
+
 async function context(request: APIRequestContext, prefix: string, member = false) {
   await owner(request)
   async function person(suffix: string) {
@@ -175,7 +217,7 @@ test('NT2 restores the filtered invoice page and scroll after returning from a d
       await page.goBack()
       await page.getByRole('button', { name: 'Tải lại', exact: true }).click()
     }
-    else await page.getByRole('link', { name: '← Hóa đơn của tôi', exact: true }).click()
+    else await page.getByRole('link', { name: 'Về Hóa đơn của tôi', exact: true }).click()
     await expect(page).toHaveURL('/tenant/invoices?due_status=overdue&page=2')
     await expect(page.getByRole('combobox', { name: 'Hạn thanh toán', exact: true })).toHaveValue('overdue')
     await expect(page.getByText('30 kết quả · Trang 2 / 2', { exact: true })).toBeVisible()
@@ -183,13 +225,17 @@ test('NT2 restores the filtered invoice page and scroll after returning from a d
   }
 })
 
-test('NT2 payOS return waits for server confirmation and updates the invoice without a manual refresh', async ({ page, request }) => {
+test('NT2 opens VietQR in RentBase and waits for server confirmation without a manual refresh', async ({ page, request }) => {
+  test.setTimeout(75_000)
   const c = await context(request, 'NT2-PAYOS')
   const preview = (await apiWrite(request, 'POST', `/owner/occupancies/${c.stay.id}/invoices/preview`, { billing_month: '2026-01' })).data
   const invoice = (await apiWrite(request, 'POST', `/owner/occupancies/${c.stay.id}/invoices`, { billing_month: '2026-01', preview_token: preview.preview_token })).data
   const path = `/tenant/invoices/${invoice.id}`
   const checkoutUrl = 'https://pay.payos.vn/web/isolated-e2e-checkout'
-  let started = false, paid = false
+  const qr = { payload: '000201 RENTBASE DISPLAY TEST', bank_bin: '970422', account_number: '0000000001',
+    account_name: 'DEMO RENTBASE', description: 'RENTBASE TEST', amount: Number(invoice.total_amount),
+    expires_at: new Date(Date.now() + 900_000).toISOString() }
+  let starts = 0, paid = false
   await page.route(`**/api${path}`, async route => {
     const response = await route.fetch()
     const { data } = await response.json()
@@ -198,11 +244,11 @@ test('NT2 payOS return waits for server confirmation and updates the invoice wit
     await route.fulfill({ response, json: { data: { ...current, payos_configured: true } } })
   })
   await page.route(`**/api${path}/payos`, async route => {
-    if (route.request().method() === 'POST') started = true
-    await route.fulfill({ json: { data: { status: paid ? 'paid' : started ? 'pending' : 'idle',
-      payment_id: paid ? 43210 : null, can_start: !paid, checkout_url: started && !paid ? checkoutUrl : null } } })
+    if (route.request().method() === 'POST') starts++
+    await route.fulfill({ json: { data: { status: paid ? 'paid' : starts ? 'pending' : 'idle',
+      payment_id: paid ? 43210 : null, can_start: !paid, checkout_url: starts && !paid ? checkoutUrl : null,
+      qr: starts && !paid ? qr : null } } })
   })
-  await page.route(checkoutUrl, route => route.fulfill({ contentType: 'text/html', body: '<h1>payOS checkout thử</h1>' }))
   await login(page, c.tenant.username)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(path)
@@ -211,15 +257,22 @@ test('NT2 payOS return waits for server confirmation and updates the invoice wit
   await expect(page.getByRole('heading', { name: 'Còn cần thanh toán', exact: true })).toBeInViewport()
   await noOverflow(page)
   await checkoutButton.click()
-  await expect(page).toHaveURL(checkoutUrl)
-  await page.goto(`${path}?payos=return`)
-  await expect(page.getByText('Đang kiểm tra thanh toán', { exact: true })).toBeVisible()
-  await expect(page.getByText('Thanh toán thành công', { exact: true })).toHaveCount(0)
+  await expect(page).toHaveURL(`${path}/checkout`)
+  const qrImage = page.getByRole('img', { name: 'Mã VietQR thanh toán hóa đơn', exact: true })
+  await expect(qrImage).toBeVisible()
+  await expect(page.getByText(qr.description, { exact: true })).toBeVisible()
+  await expect(page.getByText('Đang chờ thanh toán', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(qrImage).toBeVisible()
+  expect(starts).toBe(1)
+  await noOverflow(page)
   paid = true
-  await expect(page.getByText('Thanh toán thành công', { exact: true })).toBeVisible()
+  await expect(qrImage).toHaveCount(0)
+  await expect(page.getByText('Đã thanh toán', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Tải phiếu thu', exact: true })).toBeInViewport()
   await expect(page.getByRole('button', { name: /Tải PDF phiếu PT-43210/ })).toHaveCount(0)
   await expect(checkoutButton).toHaveCount(0)
+  await page.getByRole('link', { name: 'Về chi tiết hóa đơn' }).click()
   await expect(page.getByText('Đã thanh toán đủ', { exact: true })).toBeVisible()
 })
 

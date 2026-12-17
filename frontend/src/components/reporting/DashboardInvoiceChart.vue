@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vCountUp, vGrow, vChartTooltip } from '@/lib/data-motion'
 import { computed } from 'vue'
 import { chartMonth, chartPercent } from '@/lib/charts'
 import type { InvoiceSummary } from '@/types/reporting'
@@ -18,13 +19,13 @@ const segments = computed(() => [
     <span class="chart-kicker">Hóa đơn · {{ chartMonth(month) }}</span>
     <div class="invoice-progress-heading">
       <h2>Tiến độ thu tiền</h2>
-      <p><strong>{{ summary.paid_count }} / {{ summary.invoice_count }}</strong> hóa đơn đã thu đủ</p>
+      <p><strong v-count-up="`${summary.paid_count} / ${summary.invoice_count}`">{{ summary.paid_count }} / {{ summary.invoice_count }}</strong> hóa đơn đã thu đủ</p>
     </div>
-    <div class="dashboard-meter" aria-hidden="true"><span v-for="segment in segments.filter(item => item.count > 0)" :key="segment.key" :style="{ width: segment.percent + '%', background: segment.color }" /></div>
+    <div class="dashboard-meter" aria-hidden="true"><span v-for="(segment, index) in segments.filter(item => item.count > 0)" :key="segment.key" v-grow="{ value: 1, axis: 'x', delay: index * 40 }" v-chart-tooltip="`${segment.label}: ${segment.count} · ${segment.percent}%`" :style="{ width: segment.percent + '%', background: segment.color }" /></div>
     <ul class="dashboard-legend">
       <li v-for="segment in segments" :key="segment.key">
         <RouterLink class="legend-item" :to="{ path: '/owner/invoices', query: { billing_month: month, payment_status: segment.key } }">
-          <i :style="{ background: segment.color }" aria-hidden="true" />{{ segment.label }} <strong>{{ segment.count }}</strong>
+          <i :style="{ background: segment.color }" aria-hidden="true" />{{ segment.label }} <strong v-count-up="segment.count">{{ segment.count }}</strong>
         </RouterLink>
       </li>
     </ul>

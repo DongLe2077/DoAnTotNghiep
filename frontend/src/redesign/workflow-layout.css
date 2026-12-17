@@ -20,13 +20,12 @@
 .rb7-refresh .rb7-location { max-width: 1180px; margin: 0 auto 15px; }
 .rb7-refresh-form .rb7-location { max-width: 900px; }
 .rb7-refresh-detail.tenant-shell .rb7-location { max-width: 1000px; }
-.rb7-refresh .rb7-location :is(.record-link, .page-back) {
+.rb7-refresh .rb7-location .back-link {
   min-height: 34px;
   background: transparent;
   border-color: #d6dfea;
   border-radius: 8px;
 }
-.rb7-refresh .rb7-location .page-back { width: 34px; }
 .rb7-refresh .management-page > .management-header {
   gap: 14px 24px;
   align-items: center;

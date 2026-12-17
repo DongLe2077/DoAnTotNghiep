@@ -28,6 +28,7 @@ class PayosInvoiceTest extends TestCase
     private const CHECKSUM = 'isolated-test-checksum';
 
     private const LINK = 'dea9570571224410a938a0e3ec7ce3cc';
+    private const QR = '00020101021238570010A000000727012700069704220113113366668888020899998888530370454061000005802VN62230819THANH TOAN DON HANG6304BE36';
 
     private Invoice $invoice;
 
@@ -41,6 +42,7 @@ class PayosInvoiceTest extends TestCase
         $this->travelTo(now()->setDate(2026, 11, 9)->setTime(9, 0));
         $this->createBillingSchema();
         (require database_path('migrations/2026_11_09_000001_create_payos_checkout_tables.php'))->up();
+        (require database_path('migrations/2026_12_17_000001_add_payment_instructions_to_payos_checkouts.php'))->up();
         config(['app.url' => 'https://rentbase.example.test', 'payos.enabled' => true,
             'payos.client_id' => 'isolated-test-client', 'payos.api_key' => 'isolated-test-api', 'payos.checksum_key' => self::CHECKSUM]);
         $this->owner = User::factory()->create();
@@ -62,7 +64,10 @@ class PayosInvoiceTest extends TestCase
     public function test_verified_transfer_pays_invoice_once_and_notifies_tenant(): void
     {
         $checkout = $this->checkout();
-        $this->postJson($this->path())->assertOk()->assertJsonPath('data.checkout_url', 'https://pay.payos.vn/web/'.self::LINK);
+        $this->postJson($this->path())->assertOk()->assertJsonPath('data.checkout_url', 'https://pay.payos.vn/web/'.self::LINK)
+            ->assertJsonPath('data.qr.payload', self::QR)->assertJsonPath('data.qr.amount', 3000000)
+            ->assertJsonPath('data.qr.account_number', '0000000001');
+        $this->getJson($this->path())->assertOk()->assertJsonPath('data.qr.payload', self::QR);
         $this->assertDatabaseCount('invoice_payos_checkouts', 1);
         $event = $this->event($checkout);
         $tampered = $this->signed($event);
@@ -73,7 +78,8 @@ class PayosInvoiceTest extends TestCase
         $this->postJson('/api/webhooks/payos', $this->signed($event))->assertNoContent();
         $this->postJson('/api/webhooks/payos', $this->signed($event))->assertNoContent();
         $this->getJson($this->path())->assertOk()->assertJsonPath('data.status', 'paid')
-            ->assertJsonPath('data.payment_id', Payment::sole()->id)->assertJsonPath('data.can_start', false);
+            ->assertJsonPath('data.payment_id', Payment::sole()->id)->assertJsonPath('data.can_start', false)
+            ->assertJsonPath('data.qr', null);
         $this->getJson('/api/tenant/invoices/'.$this->invoice->id)->assertOk()->assertJsonPath('data.payment_status', 'paid')
             ->assertJsonPath('data.outstanding_amount', '0.00')->assertJsonPath('data.payments.0.source', 'payos');
         $this->assertDatabaseCount('invoice_payos_transfers', 1);
@@ -99,7 +105,7 @@ class PayosInvoiceTest extends TestCase
             'amount' => '1000000', 'paid_at' => now()->toDateTimeString(), 'payment_method' => 'cash', 'idempotency_key' => 'owner-cash-1',
         ])->assertCreated();
         $this->actingAs($this->tenant)->getJson($this->path())->assertOk()->assertJsonPath('data.status', 'stale')
-            ->assertJsonPath('data.checkout_url', null);
+            ->assertJsonPath('data.checkout_url', null)->assertJsonPath('data.qr', null);
         $this->postJson('/api/webhooks/payos', $this->signed($this->event($checkout)))->assertNoContent();
         $this->assertDatabaseCount('payments', 1);
         $this->assertDatabaseHas('invoice_payos_transfers', ['reference' => 'BANK123', 'payment_id' => null]);
@@ -113,7 +119,8 @@ class PayosInvoiceTest extends TestCase
             'id' => self::LINK, 'orderCode' => $code, 'amount' => 3000000,
             'transactions' => [['amount' => 3000000, 'reference' => 'BANK123', 'transactionDateTime' => now()->toDateTimeString()]],
         ]);
-        $this->actingAs($this->tenant)->postJson($this->path())->assertOk()->assertJsonPath('data.checkout_url', 'https://pay.payos.vn/web/'.self::LINK);
+        $this->actingAs($this->tenant)->postJson($this->path())->assertOk()
+            ->assertJsonPath('data.checkout_url', 'https://pay.payos.vn/web/'.self::LINK)->assertJsonPath('data.qr', null);
         $this->artisan('rental:reconcile-payos')->assertSuccessful();
         $this->getJson($this->path())->assertOk()->assertJsonPath('data.status', 'paid');
         $this->assertDatabaseCount('payments', 1);
@@ -196,6 +203,30 @@ class PayosInvoiceTest extends TestCase
         $this->assertDatabaseCount('invoice_payos_transfers', 1);
     }
 
+    public function test_minute_precision_bank_time_in_issuance_minute_is_recorded_once(): void
+    {
+        $this->travelTo(now()->startOfMinute()->addSeconds(7));
+        $this->invoice->update(['issued_at' => now()]);
+        $checkout = $this->checkout();
+        $date = now()->startOfMinute()->toDateTimeString();
+        $event = $this->signed($this->event($checkout, ['transactionDateTime' => $date]));
+        $this->postJson('/api/webhooks/payos', $event)->assertNoContent();
+        $this->postJson('/api/webhooks/payos', $event)->assertNoContent();
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseHas('invoice_payos_transfers', ['paid_at' => $date, 'review_reason' => null]);
+        $this->getJson($this->path())->assertOk()->assertJsonPath('data.status', 'paid');
+    }
+
+    public function test_bank_time_before_issuance_minute_remains_in_review(): void
+    {
+        $this->invoice->update(['issued_at' => now()]);
+        $checkout = $this->checkout();
+        $event = $this->signed($this->event($checkout, ['transactionDateTime' => now()->subMinute()->startOfMinute()->toDateTimeString()]));
+        $this->postJson('/api/webhooks/payos', $event)->assertNoContent();
+        $this->assertDatabaseCount('payments', 0);
+        $this->getJson($this->path())->assertOk()->assertJsonPath('data.status', 'review');
+    }
+
     private function checkout(int $amount = 3000000): PayosCheckout
     {
         $this->partialMock(PayosGateway::class)->shouldReceive('create')->once()->andReturnUsing(function (array $request) use ($amount) {
@@ -203,7 +234,9 @@ class PayosInvoiceTest extends TestCase
             $this->assertSame('https://rentbase.example.test/tenant/invoices/'.$this->invoice->id.'?payos=return', $request['returnUrl']);
 
             return ['orderCode' => $request['orderCode'], 'amount' => $request['amount'],
-                'paymentLinkId' => self::LINK, 'checkoutUrl' => 'https://pay.payos.vn/web/'.self::LINK];
+                'paymentLinkId' => self::LINK, 'checkoutUrl' => 'https://pay.payos.vn/web/'.self::LINK,
+                'qrCode' => self::QR, 'bin' => '970422', 'accountNumber' => '0000000001',
+                'accountName' => 'RENTBASE TEST', 'description' => 'RentBase', 'currency' => 'VND'];
         });
         $this->actingAs($this->tenant)->postJson($this->path(), ['amount' => 1])->assertOk()->assertJsonPath('data.status', 'pending');
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vCountUp, useDataMotionReplay } from '@/lib/data-motion'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import UiDialog from '@/components/ui/UiDialog.vue'
@@ -35,6 +36,7 @@ const roomStatuses: Record<string, string> = {
 const route = useRoute()
 const auth = useAuthStore()
 const { get, write } = useOwnerApi()
+const { setMotionScope, replayDataMotion } = useDataMotionReplay()
 const finance = computed(() => route.name === 'owner-finance-preview')
 const property = computed(() => auth.user?.properties?.find(p => p.id === auth.user?.property_id)?.name ?? 'Khu trọ của bạn')
 const currentMonth = localEventTime().slice(0, 7)
@@ -92,7 +94,11 @@ async function load(background = false) {
       if ([401, 403, 409].includes(toApiError(error).status)) accessLost = true
     }))
   }
-  add(get<{data: Dashboard}>('/dashboard', { month: showFinance ? reportedMonth : currentMonth }), value => { report.value = value.data }, 'Báo cáo')
+  add(get<{data: Dashboard}>('/dashboard', { month: showFinance ? reportedMonth : currentMonth }), value => {
+    const replay = showFinance && !background && report.value !== undefined
+    report.value = value.data
+    if (replay) void replayDataMotion()
+  }, 'Báo cáo')
   add(nearest('upcoming', token), value => { upcoming.value = value }, 'Khoản sắp đến hạn')
   if (!showFinance) {
     add(nearest('overdue', token), value => { overdue.value = value }, 'Khoản quá hạn')
@@ -199,7 +205,7 @@ async function remindInvoice() {
 </script>
 
 <template>
-  <section :class="finance ? 'owner-finance-page' : 'owner-work-page'" :aria-label="finance ? 'Tổng quan tài chính' : 'Không gian công việc chủ trọ'">
+  <section :ref="setMotionScope" :data-chart-motion="finance ? 'on' : undefined" :class="finance ? 'owner-finance-page' : 'owner-work-page'" :aria-label="finance ? 'Tổng quan tài chính' : 'Không gian công việc chủ trọ'">
       <div :key="route.name?.toString()" :aria-busy="loading">
         <header class="rb7-intro"><div>
           <p v-if="!finance" class="rb7-property"><RouterLink v-if="auth.user?.properties" class="record-link" to="/properties"><WorkspaceIcon name="room" />{{ property }}</RouterLink><template v-else>{{ property }}</template></p>
@@ -225,11 +231,11 @@ async function remindInvoice() {
           </nav>
           <template v-if="report">
             <div class="rb7-metrics">
-              <div class="rb7-panel finance-metric finance-metric--income"><span><WorkspaceIcon name="wallet" />Thực thu trong kỳ</span><b>{{ formatMoney(report.cash_flow.total_income) }}</b><small>Tháng {{ report.month.split('-').reverse().join('/') }}</small></div>
-              <div class="rb7-panel finance-metric finance-metric--expense"><span><WorkspaceIcon name="receipt" />Thực chi trong kỳ</span><b>{{ formatMoney(report.cash_flow.expense_total) }}</b><small>Tháng {{ report.month.split('-').reverse().join('/') }}</small></div>
-              <div class="rb7-panel finance-metric finance-metric--debt"><span><WorkspaceIcon name="clock" />Còn phải thu mọi kỳ</span><b>{{ formatMoney(report.receivables.outstanding_amount) }}</b><RouterLink class="finance-metric-link" to="/owner/receivables">Xem công nợ <WorkspaceIcon name="arrow-right" /></RouterLink></div>
+              <div class="rb7-panel finance-metric finance-metric--income"><span><WorkspaceIcon name="wallet" />Thực thu trong kỳ</span><b v-count-up="formatMoney(report.cash_flow.total_income)">{{ formatMoney(report.cash_flow.total_income) }}</b><small>Tháng {{ report.month.split('-').reverse().join('/') }}</small></div>
+              <div class="rb7-panel finance-metric finance-metric--expense"><span><WorkspaceIcon name="receipt" />Thực chi trong kỳ</span><b v-count-up="formatMoney(report.cash_flow.expense_total)">{{ formatMoney(report.cash_flow.expense_total) }}</b><small>Tháng {{ report.month.split('-').reverse().join('/') }}</small></div>
+              <div class="rb7-panel finance-metric finance-metric--debt"><span><WorkspaceIcon name="clock" />Còn phải thu mọi kỳ</span><b v-count-up="formatMoney(report.receivables.outstanding_amount)">{{ formatMoney(report.receivables.outstanding_amount) }}</b><RouterLink class="finance-metric-link" to="/owner/receivables">Xem công nợ <WorkspaceIcon name="arrow-right" /></RouterLink></div>
             </div>
-            <FinanceChart :key="report.month" :periods="report.monthly_series" />
+            <FinanceChart :month="report.month" :periods="report.monthly_series" />
           </template>
           <section class="rb7-panel rb7-collect">
             <header><h2>Khoản cần thu gần nhất</h2><RouterLink class="record-link" to="/owner/receivables">Xem công nợ</RouterLink></header>

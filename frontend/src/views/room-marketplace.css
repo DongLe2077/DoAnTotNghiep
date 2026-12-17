@@ -224,10 +224,11 @@
 .market-map-areas p { margin: 0; color: var(--color-text-secondary); }
 .market-map-message { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
-.market-page:not(.market-page--browse) > :is(.room-detail-heading, .market-detail, .ui-page-state) {
+.market-page:not(.market-page--browse) > :is(.market-detail-return, .room-detail-heading, .market-detail, .page-state) {
   width: min(100% - 36px, 1180px);
   margin-inline: auto;
 }
+.market-detail-return { padding-top: 20px; }
 .room-detail-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; padding-block: 26px 20px; }
 .room-detail-heading-main { min-width: 0; }
 .room-detail-kicker { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--color-primary); font-size: 11px; font-weight: 750; letter-spacing: .065em; }
@@ -312,7 +313,7 @@
   .room-booking-actions svg { width: 15px; height: 15px; }
 }
 @media (max-width: 520px) {
-  .market-page:not(.market-page--browse) > :is(.room-detail-heading, .market-detail, .ui-page-state) { width: calc(100% - 24px); }
+  .market-page:not(.market-page--browse) > :is(.market-detail-return, .room-detail-heading, .market-detail, .page-state) { width: calc(100% - 24px); }
   .room-detail-heading p { font-size: 12px; }
   .room-detail-heading h1 { font-size: 25px; }
   .room-gallery-navigation button { width: 40px; height: 40px; }

@@ -6,10 +6,9 @@
 }
 .rb7.owner-shell.rb7-refresh-operations .rb7-content, .rb7.owner-shell.rb7-refresh-compose .rb7-content { max-width: 1320px; padding-top: 24px; }
 .rb7.owner-shell.rb7-refresh-operations .rb7-location, .rb7.owner-shell.rb7-refresh-compose .rb7-location { max-width: 1180px; margin: 0 auto 15px; }
-.rb7.owner-shell.rb7-refresh-operations .rb7-location :is(.page-back,.record-link,.back-link), .rb7.owner-shell.rb7-refresh-compose .rb7-location :is(.page-back,.record-link,.back-link), .rb7 .rb7-secondary-location :is(.page-back,.record-link) {
+.rb7.owner-shell.rb7-refresh-operations .rb7-location .back-link, .rb7.owner-shell.rb7-refresh-compose .rb7-location .back-link, .rb7 .rb7-secondary-location .back-link {
   min-height: 36px; border-radius: 8px; background: #fff; border-color: #d6dfea;
 }
-.rb7.owner-shell.rb7-refresh-operations .rb7-location .page-back, .rb7 .rb7-secondary-location .page-back { width: 36px; }
 .rb7 .rb7-secondary-location { max-width: 1180px; margin: 0 auto 14px; }
 .rb7.owner-shell.rb7-refresh-operations .management-page, .rb7.owner-shell.rb7-refresh-compose .management-page, .owner-finance-page { width: 100%; max-width: 1180px; margin-inline: auto; }
 .rb7.owner-shell.rb7-refresh-operations .management-page > .management-header, .rb7.owner-shell.rb7-refresh-compose .management-page > .management-header, .owner-finance-page .rb7-intro {

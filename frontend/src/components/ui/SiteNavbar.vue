@@ -3,12 +3,11 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
 import PwaInstallButton from '@/components/pwa/PwaInstallButton.vue'
-import PageBackButton from '@/components/ui/PageBackButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import WorkspaceIcon from '@/components/ui/WorkspaceIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 import {
-  account, chooseProperty, findRooms, listingDirectory, myProperty, myRequests, myStays,
+  account, chooseProperty, findRooms, getWorkspaceLink, listingDirectory, myProperty, myRequests, myStays,
   ownerDirectory, ownerMain, tenantDirectory, tenantMain, type NavbarLink, type NavbarSection,
 } from '@/router/navbar-navigation'
 
@@ -26,14 +25,8 @@ const property = computed(() => auth.user?.properties?.find(item => item.id === 
 const isMarketplace = computed(() => ['market-home', 'room-marketplace', 'public-room'].includes(String(route.name)))
 const isDiscovery = computed(() => isMarketplace.value || route.name === 'my-room-requests' || route.name === 'properties')
 const isAuthPage = computed(() => route.name === 'login' || route.name === 'register')
-const showBack = computed(() => route.name === 'public-room'
-  || route.name === 'properties' || route.path === '/owner/members')
 const canOpenRoom = computed(() => !auth.user?.properties || auth.user.tenant_id !== null)
-const workspace = computed(() => {
-  if (auth.user?.needs_property) return chooseProperty
-  if (isOwner.value) return ownerMain[0]!
-  return auth.user?.properties ? myProperty : tenantMain[0]!
-})
+const workspace = computed(() => getWorkspaceLink(auth.user))
 const brandLink = computed(() => auth.user && !isDiscovery.value ? workspace.value.to : findRooms.to)
 const propertyLabel = computed(() => property.value?.name ?? 'Đổi khu trọ')
 
@@ -122,7 +115,6 @@ async function logout() {
   <header class="site-navbar rb7-top rb7-theme">
     <div class="site-toolbar">
       <div class="site-identity">
-        <PageBackButton v-if="showBack" class="site-back" :fallback="route.path === '/owner/members' ? '/owner/work' : '/find-rooms'" />
         <RouterLink class="site-brand rb7-brand" :to="brandLink" aria-label="RentBase, trang chính">
           <img src="/icons/rentbase-mark.svg" width="32" height="32" alt="" />
           <span>RentBase</span>

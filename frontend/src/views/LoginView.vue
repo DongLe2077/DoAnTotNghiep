@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useConfirmWave } from '@/composables/useConfirmWave'
+const { waveState, startWave, showSuccess } = useConfirmWave()
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '@/lib/api'
@@ -52,7 +54,7 @@ function startRetryCountdown(seconds: number) {
 }
 
 async function submit() {
-  if (submitting.value || retrySeconds.value > 0) return
+  if (waveState.value !== 'idle' || submitting.value || retrySeconds.value > 0) return
   errorMessage.value = ''
   fieldErrors.value = {}
   if (!username.value.trim()) fieldErrors.value.username = ['Vui lòng nhập tên đăng nhập.']
@@ -60,9 +62,11 @@ async function submit() {
   if (Object.keys(fieldErrors.value).length) return
 
   submitting.value = true
+  startWave()
   try {
     const user = await auth.login(username.value.trim(), password.value)
     password.value = ''
+    await showSuccess()
     const destination = safeRedirect(route.query.redirect, user.role)
     await router.replace(
       marketRedirect(route.query.redirect) ?? (user.needs_property ? '/properties'
@@ -111,7 +115,7 @@ onBeforeUnmount(() => {
         :error="fieldErrors.password?.[0]" @update:model-value="clearField('password')" />
 
       <button class="login-help" type="button" @click="helpOpen = true">Quên mật khẩu?</button>
-      <UiButton class="auth-submit" type="submit" :loading="submitting" :disabled="retrySeconds > 0">
+      <UiButton class="auth-submit" type="submit" :confirm-state="waveState !== 'idle' ? waveState : submitting ? 'loading' : 'idle'" :disabled="retrySeconds > 0">
         {{ submitting ? 'Đang đăng nhập…' : retrySeconds > 0 ? `Thử lại sau ${retrySeconds} giây` : 'Đăng nhập' }}
         <WorkspaceIcon v-if="!submitting && !retrySeconds" name="arrow-right" />
       </UiButton>

@@ -69,10 +69,10 @@ useLiveRefresh('property', () => !loading.value ? refresh() : false)
       </header>
 
       <div class="detail-sections workflow-sections">
-        <article class="invoice-summary" aria-label="Tóm tắt thanh toán">
+        <article class="invoice-summary" :class="{ 'invoice-summary--paid': invoice.payment_status === 'paid' }" aria-label="Tóm tắt thanh toán">
           <div class="invoice-balance tenant-highlight">
             <UiBadge :tone="tenantPaymentTone(invoice.payment_status)">{{ tenantPaymentLabel(invoice.payment_status) }}</UiBadge>
-            <h2 class="workflow-caption">{{ hasBalance ? 'Còn cần thanh toán' : 'Tình trạng thanh toán' }}</h2>
+            <h2 class="workflow-caption">{{ hasBalance ? 'Còn cần thanh toán' : invoice.payment_status === 'paid' ? 'Số tiền đã thanh toán' : 'Tình trạng thanh toán' }}</h2>
             <strong v-if="hasBalance" class="workflow-amount">{{ formatMoney(invoice.outstanding_amount) }}</strong>
             <p v-if="hasBalance" class="workflow-deadline">
               <strong>{{ invoice.due_date ? `Hạn thanh toán ${dueDateText(invoice.due_date)}` : 'Chưa đặt hạn thanh toán' }}</strong>
@@ -81,7 +81,7 @@ useLiveRefresh('property', () => !loading.value ? refresh() : false)
             <p v-else-if="invoice.payment_status === 'cancelled'">Chủ trọ đã hủy hóa đơn này. Bạn không cần thanh toán.</p>
             <p v-else-if="invoice.payment_status === 'inconsistent'">Hãy liên hệ chủ trọ để xác nhận số tiền trước khi thanh toán.</p>
             <strong v-else class="workflow-amount">{{ formatMoney(invoice.paid_amount) }}</strong>
-            <p v-if="confirmedPayment" class="payment-confirmation" role="status"><span aria-hidden="true">✓ </span><strong>Thanh toán thành công</strong> · Đã nhận {{ formatMoney(confirmedPayment.amount) }} qua payOS.</p>
+            <p v-if="confirmedPayment" class="payment-confirmation" role="status"><span class="payment-confirmation-mark" aria-hidden="true">✓</span><span><strong>Thanh toán thành công</strong><span class="payment-confirmation-copy">Đã nhận {{ formatMoney(confirmedPayment.amount) }} qua payOS.</span></span></p>
           </div>
 
           <section v-if="hasBalance || mainReceipt" ref="paymentPanel" class="invoice-payment" tabindex="-1" aria-labelledby="invoice-payment-title">
@@ -138,9 +138,11 @@ useLiveRefresh('property', () => !loading.value ? refresh() : false)
 </template>
 
 <style scoped>
+/* Hallmark · built: RentBase · redesign: polish · scope: app · theme: existing tokens */
+/* Critique: retain the dark summary and receipt column while making the verified result easier to read. */
 .tenant-invoice { max-width: 1020px; margin-inline: auto; }
 .tenant-invoice > .back-link { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 8px; }
-.tenant-invoice .management-header h1 { font-size: clamp(26px, 4vw, 38px); }
+.tenant-invoice .management-header h1 { font-size: clamp(26px, 4vw, 38px); min-width: 0; overflow-wrap: break-word; text-wrap: balance; }
 .tenant-invoice > .management-header { margin-bottom: 16px; }
 .tenant-invoice .management-header p { font-variant-numeric: tabular-nums; }
 .tenant-invoice .workflow-sections { grid-template-columns: minmax(0, 1fr); gap: 14px; }
@@ -158,7 +160,7 @@ useLiveRefresh('property', () => !loading.value ? refresh() : false)
   overflow-wrap: anywhere;
 }
 .invoice-summary:has(.invoice-payment) .invoice-balance { border-start-end-radius: 0; border-end-end-radius: 0; }
-.invoice-balance .workflow-caption { margin: 14px 0 3px; font-size: 14px; }
+.invoice-balance .workflow-caption { margin: 14px 0 3px; font-size: 14px; min-width: 0; overflow-wrap: break-word; text-wrap: balance; }
 .invoice-balance .workflow-amount { display: block; font-size: clamp(27px, 5vw, 42px); line-height: 1.3; }
 .invoice-balance p { margin: 10px 0 0; font-size: 14px; }
 .invoice-payment h2, .invoice-history h2 { margin: 0; font-size: 17px; }
@@ -168,7 +170,16 @@ useLiveRefresh('property', () => !loading.value ? refresh() : false)
 .invoice-documents { scroll-margin-top: calc(var(--pwa-notice-height, 0px) + 135px); }
 .invoice-history > header { flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 0 0 4px; }
 .invoice-history > header .ui-button { padding-inline: 0; min-height: 44px; }
-.payment-confirmation { color: var(--color-on-dark-accent, #b5c8ff); }
+.payment-confirmation { display: flex; align-items: flex-start; gap: 12px; color: var(--color-on-dark-accent); }
+.payment-confirmation-mark { position: relative; display: inline-grid; place-items: center; flex: 0 0 32px; height: 32px; border: 1px solid currentColor; border-radius: 50%; font-size: 18px; line-height: 1; }
+.payment-confirmation strong { display: block; line-height: 1.5; font-weight: 600; }
+.payment-confirmation-copy { display: block; margin-top: 4px; line-height: 1.6; }
+.invoice-summary--paid .workflow-amount { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.invoice-summary--paid .invoice-payment > .ui-button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .payment-confirmation-mark::after { content: ''; position: absolute; inset: -1px; border: 1px solid currentColor; border-radius: inherit; pointer-events: none; animation: payment-confirmation-wave 1s ease-out both; }
+}
+@keyframes payment-confirmation-wave { from { transform: scale(0.8); opacity: 0.6; } to { transform: scale(1.75); opacity: 0; } }
 
 @media (max-width: 680px) {
   .invoice-summary:has(.invoice-payment) { grid-template-columns: minmax(0, 1fr); }

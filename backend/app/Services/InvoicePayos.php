@@ -27,7 +27,7 @@ class InvoicePayos
     {
         $checkout = $this->latest($invoice);
         if (app(ScheduledDeletions::class)->anyCoversInvoice($invoice->id)) {
-            return ['status' => 'queued_for_deletion', 'payment_id' => null, 'checkout_url' => null, 'can_start' => false];
+            return ['status' => 'queued_for_deletion', 'payment_id' => null, 'checkout_url' => null, 'can_start' => false, 'qr' => null];
         }
         $status = $checkout?->status ?? 'idle';
         $currentVersion = $checkout && $checkout->invoice_version === InvoiceControls::version($invoice);
@@ -35,12 +35,19 @@ class InvoicePayos
             $status = $checkout->expires_at->isPast() ? 'expired' : ($currentVersion ? 'pending' : 'stale');
         }
         $paymentId = $status === 'paid' ? \App\Services\Tenancy\PropertyDatabase::table('invoice_payos_transfers')->where('checkout_id', $checkout->id)->whereNotNull('payment_id')->value('payment_id') : null;
+        $enabled = $this->gateway->enabled();
+        $openCheckout = $status === 'pending' && $enabled && $this->payableAmount($invoice) === $checkout->amount;
+        $instructions = $openCheckout ? $checkout->payment_instructions : null;
 
         return [
             'status' => $status,
             'payment_id' => $paymentId === null ? null : (int) $paymentId,
-            'checkout_url' => $status === 'pending' && $this->gateway->enabled() ? $checkout->checkout_url : null,
-            'can_start' => $this->gateway->enabled() && $this->payableAmount($invoice) !== null
+            'checkout_url' => $openCheckout ? $checkout->checkout_url : null,
+            'qr' => $instructions === null ? null : $instructions + [
+                'amount' => $checkout->amount,
+                'expires_at' => $checkout->expires_at->toIso8601String(),
+            ],
+            'can_start' => $enabled && $this->payableAmount($invoice) !== null
                 && $status !== 'stale' && ($status !== 'review' || ! $currentVersion),
         ];
     }
@@ -119,11 +126,34 @@ class InvoicePayos
         abort_unless(($link['orderCode'] ?? null) === $checkout->order_code && ($link['amount'] ?? null) === $checkout->amount
             && is_string($id) && preg_match('/^[a-zA-Z0-9-]{16,64}$/D', $id)
             && is_string($url) && strlen($url) <= 512 && str_starts_with($url, 'https://pay.payos.vn/web/'), 502, 'Link thanh toán payOS chưa hợp lệ.');
-        DB::transaction(function () use ($checkout, $id, $url) {
+        $instructions = $this->paymentInstructions($link);
+        DB::transaction(function () use ($checkout, $id, $url, $instructions) {
             $locked = PayosCheckout::query()->lockForUpdate()->findOrFail($checkout->id);
             abort_unless($locked->link_id === null || $locked->link_id === $id, 502, 'Mã link thanh toán payOS không khớp.');
-            $locked->update(['link_id' => $id, 'checkout_url' => $url]);
+            $locked->update(['link_id' => $id, 'checkout_url' => $url, 'payment_instructions' => $instructions ?? $locked->payment_instructions]);
         }, 3);
+    }
+
+    private function paymentInstructions(array $link): ?array
+    {
+        $qr = $link['qrCode'] ?? null;
+        $bin = $link['bin'] ?? null;
+        $number = $link['accountNumber'] ?? null;
+        $name = $link['accountName'] ?? null;
+        $description = $link['description'] ?? null;
+
+        // Existing links and recovered create responses may only contain status and URL.
+        if (! is_string($qr) || ! str_starts_with($qr, '000201') || strlen($qr) > 2048
+            || ! is_string($bin) || ! preg_match('/^\d{6}$/D', $bin)
+            || ! is_string($number) || ! preg_match('/^\d{1,40}$/D', $number)
+            || ! is_string($name) || trim($name) === '' || strlen($name) > 160
+            || ! is_string($description) || trim($description) === '' || strlen($description) > 120
+            || ($link['currency'] ?? null) !== 'VND') {
+            return null;
+        }
+
+        return ['payload' => $qr, 'bank_bin' => $bin, 'account_number' => $number,
+            'account_name' => $name, 'description' => $description];
     }
 
     public function receive(array $event): void
@@ -168,11 +198,18 @@ class InvoicePayos
 
                 $payment = null;
                 if ($reason === null) {
+                    // Some bank feeds report minute precision. Keep the original bank time
+                    // on the transfer and use issuance time for the receipt in that minute.
+                    $receiptDate = $paidAt->lessThan($invoice->issued_at)
+                        && $paidAt->second === 0
+                        && $paidAt->isSameMinute($invoice->issued_at)
+                        && $paidAt->isSameMinute($locked->created_at)
+                        ? $invoice->issued_at->format('Y-m-d H:i:s') : $date;
                     try {
                         // The issuer is the responsible owner. The source and bank reference are recorded separately.
                         $payment = $this->payments->record($invoice, [
                             'idempotency_key' => 'payos-'.substr($key, 0, 58), 'amount' => (string) $amount,
-                            'payment_method' => 'bank_transfer', 'paid_at' => $date,
+                            'payment_method' => 'bank_transfer', 'paid_at' => $receiptDate,
                         ], $invoice->issued_by, requireFullBalance: true)['payment'];
                     } catch (HttpExceptionInterface|ValidationException $error) {
                         if ($error instanceof HttpExceptionInterface && $error->getStatusCode() !== 409) {

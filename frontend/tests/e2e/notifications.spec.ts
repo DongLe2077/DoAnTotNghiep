@@ -322,11 +322,11 @@ test('shared forbidden and missing-page screens provide a safe return to the ten
   await page.goto('/owner')
   await expect(page).toHaveURL('/forbidden')
   await expect(page.getByRole('heading', { name: 'Bạn không có quyền truy cập', exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Về không gian của bạn', exact: true }).click()
+  await page.getByRole('link', { name: 'Về Phòng của tôi', exact: true }).click()
   await expect(page).toHaveURL('/tenant')
 
   await page.goto('/duong-dan-khong-ton-tai-e2e')
   await expect(page.getByRole('heading', { name: 'Không tìm thấy trang', exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Về không gian của bạn', exact: true }).click()
+  await page.getByRole('link', { name: 'Về Phòng của tôi', exact: true }).click()
   await expect(page).toHaveURL('/tenant')
 })

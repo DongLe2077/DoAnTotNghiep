@@ -74,7 +74,7 @@ function stayDuration(duration: MyStay['duration']) {
           </div>
         </dl>
         <div class="stay-actions">
-          <RouterLink v-if="stay.is_active" class="stay-room-link" to="/tenant">Xem phòng hiện tại <WorkspaceIcon name="arrow-right" /></RouterLink>
+          <RouterLink v-if="stay.is_active" class="stay-room-link" :to="{ path: '/tenant', query: { occupancy_id: stay.occupancy_id } }">Xem phòng hiện tại <WorkspaceIcon name="arrow-right" /></RouterLink>
           <PdfDownloadButton :path="`/tenant/stays/${stay.id}/pdf`" :filename="`thong-tin-cu-tru-${stay.id}.pdf`" label="Tải thông tin cư trú (PDF)">
             <WorkspaceIcon name="invoice" />
           </PdfDownloadButton>

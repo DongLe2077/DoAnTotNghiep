@@ -54,6 +54,28 @@ class TenantPortalTest extends TestCase
         $this->getJson('/api/tenant/stays')->assertOk()->assertJsonCount(0, 'data');
     }
 
+    public function test_tenant_can_open_either_active_room_and_keeps_access_after_leaving_one(): void
+    {
+        [$first, $firstStay] = $this->stay('2026-01-01');
+        [$second] = $this->stay('2026-02-01');
+        [$unrelated] = $this->stay('2026-02-15', Tenant::create([
+            'full_name' => 'Hồ sơ ở phòng khác', 'phone_number' => '0900000001',
+        ]));
+        $url = '/api/tenant/current-stay';
+
+        $this->getJson('/api/tenant/stays')->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.is_active', true)->assertJsonPath('data.1.is_active', true);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.occupancy_id', $second->id);
+        $this->getJson($url.'?occupancy_id='.$first->id)->assertOk()->assertJsonPath('data.room.id', $first->room_id);
+        $this->getJson($url.'?occupancy_id='.$second->id)->assertOk()->assertJsonPath('data.room.id', $second->room_id);
+        $this->getJson($url.'?occupancy_id='.$unrelated->id)->assertOk()->assertExactJson(['data' => null]);
+
+        $firstStay->update(['moved_out_at' => '2026-03-01']);
+        $first->update(['ended_at' => '2026-03-01']);
+        $this->getJson($url.'?occupancy_id='.$first->id)->assertOk()->assertExactJson(['data' => null]);
+        $this->getJson($url.'?occupancy_id='.$second->id)->assertOk()->assertJsonPath('data.room.id', $second->room_id);
+    }
+
     public function test_current_room_shows_snapshotted_services_and_only_own_rep_status(): void
     {
         [$occupancy, $stay] = $this->stay();
@@ -188,14 +210,14 @@ class TenantPortalTest extends TestCase
         }
     }
 
-    private function stay(string $startedAt = '2026-01-01'): array
+    private function stay(string $startedAt = '2026-01-01', ?Tenant $tenant = null): array
     {
         $room = Room::create(['room_number' => 'P-'.(Room::count() + 1), 'capacity' => 3,
             'default_monthly_rent' => '9999999', 'operational_status' => 'available']);
         $group = RentalGroup::create(['group_code' => (string) Str::uuid()]);
         $occupancy = Occupancy::create(['room_id' => $room->id, 'rental_group_id' => $group->id,
             'started_at' => $startedAt, 'monthly_rent' => '3000000']);
-        $stay = TenantStay::create(['occupancy_id' => $occupancy->id, 'tenant_id' => $this->tenant->id, 'moved_in_at' => $startedAt]);
+        $stay = TenantStay::create(['occupancy_id' => $occupancy->id, 'tenant_id' => ($tenant ?? $this->tenant)->id, 'moved_in_at' => $startedAt]);
 
         return [$occupancy, $stay];
     }

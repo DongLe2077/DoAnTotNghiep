@@ -20,6 +20,8 @@ type PropertyContact = Pick<NonNullable<MyStay['property']>, 'contact_name' | 'p
 const { data: workspaceContact, load: loadContact, loading: contactLoading } = useTenantResource<PropertyContact>('/workspace', false)
 const { patch, busy: saving, error: saveError, errors, clearError } = useTenantApi()
 const editing = ref(false)
+const saveState = ref<'idle' | 'loading' | 'success'>('idle')
+const editorLocked = computed(() => saving.value || saveState.value !== 'idle')
 const identityHelpOpen = ref(false)
 const hometown = ref('')
 const notice = ref('')
@@ -36,18 +38,24 @@ function openEditor() {
 }
 
 function closeEditor() {
-  if (!saving.value) editing.value = false
+  if (!editorLocked.value) editing.value = false
+}
+
+function finishSave() {
+  editing.value = false
+  notice.value = 'Đã cập nhật quê quán.'
 }
 
 async function saveHometown() {
-  if (saving.value || !profile.value) return
+  if (editorLocked.value || !profile.value) return
+  saveState.value = 'loading'
   try {
     const result = await patch<{ data: MyProfile }>('/profile', { hometown: hometown.value.trim() || null })
     profile.value = result.data
-    editing.value = false
-    notice.value = 'Đã cập nhật quê quán.'
-    await refresh()
-  } catch { /* Show the API error in the editor. */ }
+    saveState.value = 'success'
+  } catch {
+    saveState.value = 'idle'
+  }
 }
 
 async function loadResidence() {
@@ -142,12 +150,12 @@ useLiveRefresh('property', () => {
     <UiDialog :open="editing && !!profile" title="Cập nhật quê quán" @update:open="value => { if (!value) closeEditor() }">
       <form class="form-grid" @submit.prevent="saveHometown">
         <p v-if="saveError && !errors.hometown" class="form-error" role="alert">{{ saveError }}</p>
-        <fieldset class="form-grid" :disabled="saving">
+        <fieldset class="form-grid" :disabled="editorLocked">
           <OwnerField v-model="hometown" label="Quê quán" name="hometown" :errors="errors" :max-length="150" hint="Có thể để trống." />
         </fieldset>
-        <UiButton type="submit" :loading="saving">Lưu quê quán</UiButton>
+        <UiButton v-model:confirm-state="saveState" type="submit" @complete="finishSave">Lưu quê quán</UiButton>
       </form>
-      <template #actions><UiButton variant="secondary" :disabled="saving" @click="closeEditor">Đóng</UiButton></template>
+      <template #actions><UiButton variant="secondary" :disabled="editorLocked" @click="closeEditor">Đóng</UiButton></template>
     </UiDialog>
     <UiDialog :open="identityHelpOpen && !!profile" title="Bổ sung giấy tờ" @update:open="identityHelpOpen = $event">
       <p>Liên hệ chủ trọ để đối chiếu giấy tờ và cập nhật hồ sơ cư trú của bạn.</p>

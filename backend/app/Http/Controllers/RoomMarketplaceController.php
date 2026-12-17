@@ -175,10 +175,17 @@ class RoomMarketplaceController extends Controller
         $this->enabled();
         $data = $request->validate([
             'action' => ['required', 'in:accept_time,cancel,reschedule'],
+            'confirm_accept_time' => ['exclude_unless:action,accept_time', 'required', 'accepted'],
+            'expected_appointment_at' => ['exclude_unless:action,accept_time', 'required', 'date_format:Y-m-d H:i:s'],
             'preferred_at' => ['exclude_unless:action,reschedule', 'required', 'date_format:Y-m-d H:i:s', 'after:now', 'before_or_equal:'.now()->addMonths(6)->toDateTimeString()],
-        ], ['preferred_at.after' => 'Hãy chọn ngày giờ trong tương lai.']);
+        ], [
+            'preferred_at.after' => 'Hãy chọn ngày giờ trong tương lai.',
+            'confirm_accept_time.required' => 'Hãy tải lại trang và xác nhận giờ hẹn mới.',
+            'confirm_accept_time.accepted' => 'Bạn cần chủ động xác nhận giờ hẹn mới.',
+            'expected_appointment_at.required' => 'Hãy tải lại trang và xem giờ hẹn mới trước khi xác nhận.',
+        ]);
 
-        return response()->json(['data' => $this->requests->userAction($request->user('web'), $id, $data['action'], $data['preferred_at'] ?? null)]);
+        return response()->json(['data' => $this->requests->userAction($request->user('web'), $id, $data['action'], $data['preferred_at'] ?? null, $data['expected_appointment_at'] ?? null)]);
     }
 
     public function ownerRequests(Request $request)
@@ -222,6 +229,21 @@ class RoomMarketplaceController extends Controller
         ]);
 
         return response()->json(['data' => $this->requests->ownerAction($request->user('web'), $propertyId, $id, $data)]);
+    }
+
+    public function companionOptions(Request $request, int $id)
+    {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:150'],
+            'page' => ['sometimes', 'integer', 'between:1,10000'],
+            'per_page' => ['sometimes', 'integer', 'between:1,50'],
+        ]);
+        $options = $this->requests->companionOptions($this->property(), $id, $filters);
+
+        return response()->json([
+            'data' => $options->items(),
+            'meta' => ['current_page' => $options->currentPage(), 'last_page' => $options->lastPage(), 'total' => $options->total()],
+        ]);
     }
 
     public function moveIn(Request $request, int $id)

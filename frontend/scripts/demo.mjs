@@ -1,33 +1,40 @@
-import { spawn } from 'node:child_process'
-import { createServer } from 'node:net'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-async function requireFree(port) {
-  await new Promise((resolve, reject) => {
-    const probe = createServer()
-    probe.once('error', () => reject(new Error(`Cổng ${port} đang được sử dụng. Hãy đóng bản chạy thử cũ trước.`)))
-    probe.listen(port, '127.0.0.1', () => probe.close(resolve))
-  })
+import {spawn} from 'node:child_process'
+import {createServer} from 'file:///D:/KLTN-redesign/frontend/node_modules/vite/dist/node/index.js'
+import vue from 'file:///D:/KLTN-redesign/frontend/node_modules/@vitejs/plugin-vue/dist/index.mjs'
+import {randomBytes} from 'node:crypto'
+import {mkdirSync,existsSync} from 'node:fs'
+import {resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+
+const base=resolve('D:/KLTN/.cache/local-presentation-20261213')
+const backend=fileURLToPath(new URL('../../backend',import.meta.url))
+const frontend=fileURLToPath(new URL('..',import.meta.url))
+const storage=resolve(base,'storage')
+const database=resolve(base,'rentbase.sqlite')
+if(!existsSync(database)||!existsSync(resolve(storage,'app')))throw new Error('Thiếu bộ dữ liệu kế hoạch local. Hãy nạp bộ demo trước khi khởi động.')
+const port=5174
+const apiPort=18001
+for(const item of ['logs','uploads','framework/cache/data','framework/sessions','framework/views','app/private','app/public']) {
+  mkdirSync(resolve(storage,item),{recursive:true})
 }
-await requireFree(5174); await requireFree(18001)
-const env = { ...process.env, E2E_DEMO: '1', E2E_DEMO_PROPERTY_WORKSPACE: '1', VITE_DEMO_MODE: '1', E2E_API_PORT: '18001', E2E_FRONTEND_PORT: '5174', API_PROXY_TARGET: 'http://127.0.0.1:18001' }
-const children = []
-let stopped = false
-function stop() {
-  if (stopped) return
-  stopped = true
-  for (const child of children) {
-    // Let the backend supervisor close its PHP child before exiting on Windows.
-    if (child.connected) child.send('shutdown')
-    else child.kill()
-  }
+const env={...process.env,
+ APP_ENV:'local', APP_KEY:'base64:'+randomBytes(32).toString('base64'),
+ DB_CONNECTION:'sqlite',DB_DATABASE:database,DB_URL:'',DB_FOREIGN_KEYS:'true',
+ PROPERTY_TENANCY_ENABLED:'true',PAYOS_ENABLED:'false',PAYOS_CLIENT_ID:'',PAYOS_API_KEY:'',PAYOS_CHECKSUM_KEY:'',
+ LARAVEL_STORAGE_PATH:storage, SESSION_DRIVER:'file',SESSION_COOKIE:'rentbase_local_presentation',
+ SESSION_DOMAIN:'null',SESSION_SECURE_COOKIE:'false', CACHE_STORE:'file',LOG_CHANNEL:'single',MAIL_MAILER:'array',
+ BROADCAST_CONNECTION:'null',PUSHER_APP_ID:'',PUSHER_APP_KEY:'',PUSHER_APP_SECRET:'',
+ CORS_ALLOWED_ORIGINS:'http://127.0.0.1:'+port,
 }
-for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, stop)
-for (const args of [['tests/e2e/support/serve-backend.mjs'], ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5174', '--strictPort']]) {
-  const child = spawn(process.execPath, args, { cwd: root, env, stdio: args[0].includes('serve-backend') ? ['inherit', 'inherit', 'inherit', 'ipc'] : 'inherit', windowsHide: true })
-  children.push(child)
-  child.once('error', error => { process.stderr.write(`${error.message}\n`); stop(); process.exitCode = 1 })
-  child.once('exit', code => { if (!stopped) { stop(); process.exitCode = code ?? 1 } })
-}
-process.stdout.write('\nBản chạy thử riêng: http://127.0.0.1:5174/login\nTài khoản chủ trọ: admin / 123\nTài khoản người thuê: user / 123\nCác tab cùng trình duyệt dùng chung phiên đăng nhập.\nDữ liệu chạy thử được giữ khi khởi động lại.\n\n')
+const child=spawn('php',['-d','display_errors=0','-d','upload_tmp_dir='+resolve(storage,'uploads'),'-S','127.0.0.1:'+apiPort,
+ '-t',resolve(backend,'public'),resolve(frontend,'scripts/demo-router.php')],{cwd:backend,env,windowsHide:true,stdio:'inherit'})
+child.on('exit',code=>{if(code)process.exit(code)})
+const server=await createServer({ configFile:false,root:frontend,plugins:[vue()],
+ resolve:{alias:{'@':resolve(frontend,'src')}},cacheDir:resolve(base,'vite-cache'),
+ server:{host:'127.0.0.1',port,strictPort:true,watch:{ignored:['**/vendor/**','**/node_modules/**']},
+  fs:{deny:['.env','.env.*','**/*.sqlite','**/storage/**','**/*.php','**/*.pem','**/.git/**']},
+  proxy:{'/api':{target:'http://127.0.0.1:'+apiPort,changeOrigin:true}}}})
+try{await server.listen();server.printUrls();process.stdout.write('Bộ demo kế hoạch: admin, user, ducanh / 12345678. SQLite: '+database+'\n')}catch(e){child.kill();throw e}
+async function stop(){child.kill();await server.close();process.exit()}
+process.once('SIGINT',stop)
+process.once('SIGTERM',stop)

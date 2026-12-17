@@ -234,13 +234,9 @@
 .rb7-settings-shell :is(.rb7-bar, .rb7-content) { max-width: 1140px; }
 .rb7-settings-shell .rb7-content { padding-top: 38px; }
 .rb7-settings-shell .rb7-location { margin-bottom: 19px; }
-.rb7-settings-shell .rb7-location :is(.record-link, .page-back) { min-height: 40px; border-color: var(--rb7-line); }
+.rb7-settings-shell .rb7-location .back-link { min-height: 40px; border-color: var(--rb7-line); }
 .rb7-property-shell .rb7-content { padding-top: 26px; }
 .rb7-property-shell .rb7-location { margin-bottom: 12px; }
-.rb7-property-shell .rb7-location :is(.record-link, .page-back) { min-height: 28px; border-color: transparent; background: transparent; }
-.rb7-property-shell .rb7-location .page-back { width: 28px; height: 28px; }
-.rb7-property-shell .rb7-location .page-back svg { width: 16px; }
-.rb7-property-shell .rb7-location .record-link { padding: 2px 0; }
 .rb7-property-shell .rb7-location > span:last-child { color: var(--color-text); font-weight: 600; }
 @media (max-width: 800px) { .rb7-settings-shell .rb7-content { padding-top: 22px; } }
 .owner-ledger > .ledger-heading { align-items: center; gap: 10px 22px; margin-bottom: 19px; }
@@ -289,12 +285,9 @@
 }
 .rb7-market-owner-shell .rb7-content { padding-top: 24px; }
 .rb7-market-owner-shell .rb7-nav > button { border-color: transparent; background: var(--rb7-soft); }
-.rb7-market-owner-shell .rb7-location :is(.record-link, .page-back) { min-height: 34px; border-color: var(--rb7-line); }
-.rb7-market-owner-shell .rb7-location .page-back { width: 34px; height: 34px; }
+.rb7-market-owner-shell .rb7-location .back-link { min-height: 34px; border-color: var(--rb7-line); }
 .rb7-rooms-shell .rb7-content { padding-top: 23px; }
-.rb7-rooms-shell .rb7-location :is(.record-link, .page-back) { min-height: 36px; border-color: var(--rb7-line); }
-.rb7-rooms-shell .rb7-location .record-link { gap: 6px; padding-block: 4px; }
-.rb7-rooms-shell .rb7-location .page-back { width: 36px; height: 36px; }
+.rb7-rooms-shell .rb7-location .back-link { min-height: 36px; border-color: var(--rb7-line); }
 .rb7-work-shell .rb7-bar, .rb7-work-shell .rb7-content { max-width: 1160px; }
 .rb7-work-shell .rb7-content { padding-top: 30px; }
 .rb7-work-shell .rb7-bar { min-height: 66px; }

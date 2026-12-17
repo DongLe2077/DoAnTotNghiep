@@ -35,7 +35,7 @@
   white-space: nowrap;
 }
 .site-brand img { flex: none; border-radius: 9px; }
-.site-property, .site-command, .site-account, .site-navbar :deep(.page-back), .site-navbar :deep(.notification-bell), .site-navbar :deep(.install-trigger) {
+.site-property, .site-command, .site-account, .site-navbar :deep(.notification-bell), .site-navbar :deep(.install-trigger) {
   min-height: 40px;
   border: 1px solid var(--nav-line);
   border-radius: 9px;
@@ -49,13 +49,12 @@
 }
 .site-command, .site-account, .site-property { justify-content: center; gap: 7px; padding: 6px 10px; }
 .site-command, .site-account { flex: none; }
-.site-navbar :deep(.page-back) { width: 40px; height: 40px; }
 .site-navbar :deep(.notification-bell), .site-navbar :deep(.install-trigger) { gap: 7px; flex: none; margin: 0; padding: 6px 9px; }
 .site-navbar :deep(.notification-bell) { position: relative; }
 .site-navbar :deep(.notification-bell svg), .site-navbar :deep(.install-trigger svg) { width: 17px; height: 17px; }
 .site-navbar :deep(.unread-badge) { position: static; min-width: 19px; min-height: 19px; border-radius: 999px; background: var(--nav-active); color: var(--nav-background); font-size: 11px; }
 .site-navbar :is(.site-command, .site-account, .site-property):hover,
-.site-navbar :deep(:is(.notification-bell, .install-trigger, .page-back):hover) { border-color: #8bb3bc; background: var(--nav-lane); }
+.site-navbar :deep(:is(.notification-bell, .install-trigger):hover) { border-color: #8bb3bc; background: var(--nav-lane); }
 .site-navbar :is(.site-account, .site-property)[aria-current="page"],
 .site-navbar :deep(.notification-bell[aria-current="page"]) { border-color: #7bafa6; background: #244858; color: var(--nav-active); }
 .site-property {
@@ -173,7 +172,7 @@
   .site-toolbar, .site-navigation-inner { width: calc(100% - 20px); }
   .site-toolbar { min-height: 54px; gap: 6px; }
   .site-property, .site-command:not(.site-login) > span, .site-account > span, .site-navbar :deep(.install-trigger span) { display: none; }
-  .site-command, .site-account, .site-navbar :deep(.notification-bell), .site-navbar :deep(.install-trigger), .site-navbar :deep(.page-back) { min-height: 42px; min-width: 42px; padding-inline: 5px; }
+  .site-command, .site-account, .site-navbar :deep(.notification-bell), .site-navbar :deep(.install-trigger) { min-height: 42px; min-width: 42px; padding-inline: 5px; }
   .site-session { gap: 5px; }
   .site-navigation-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px; }
   .site-destinations { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; }
@@ -185,7 +184,6 @@
   .site-directory-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 390px) {
-  .site-identity:has(.site-back) .site-brand > span { display: none; }
   .site-brand { font-size: 17px; }
   .site-identity { gap: 5px; }
 }

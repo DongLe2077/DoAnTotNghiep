@@ -132,16 +132,21 @@ class TenancyManagementTest extends TestCase
         $this->checkInFailure([$tenant], $this->room(), $group, 409);
     }
 
-    public function test_a_person_cannot_live_in_two_rooms_or_overlap_finished_residence_history(): void
+    public function test_a_person_can_rent_two_rooms_and_cannot_open_a_third_during_an_overlap(): void
     {
         $tenant = $this->tenant();
         $first = $this->checkIn([$tenant]);
-        $secondRoom = $this->room();
-        $secondGroup = $this->group();
-        $this->checkInFailure([$tenant], $secondRoom, $secondGroup, 409);
+        $second = $this->checkIn([$tenant], $this->room(), $this->group(), '2026-01-02 10:00:00');
+        $thirdRoom = $this->room();
+        $thirdGroup = $this->group();
+        $this->checkInFailure([$tenant], $thirdRoom, $thirdGroup, 409);
+        $this->postJson("/api/owner/occupancies/{$second->id}/members", [
+            'tenant_ids' => [$tenant->id], 'moved_in_at' => '2026-01-03 10:00:00',
+        ])->assertConflict();
         $this->postJson("/api/owner/occupancies/{$first->id}/checkout", ['ended_at' => '2026-02-01 10:00:00'])->assertOk();
-        $this->checkInFailure([$tenant], $secondRoom, $secondGroup, 409, '2026-01-15 10:00:00');
-        $this->checkIn([$tenant], $secondRoom, $secondGroup, '2026-02-01 10:00:00');
+        $this->assertDatabaseHas('tenant_stays', ['occupancy_id' => $second->id, 'tenant_id' => $tenant->id, 'moved_out_at' => null]);
+        $this->checkInFailure([$tenant], $thirdRoom, $thirdGroup, 409, '2026-01-15 10:00:00');
+        $this->checkIn([$tenant], $thirdRoom, $thirdGroup, '2026-02-01 10:00:00');
     }
 
     public function test_representative_requires_membership_and_an_active_tenant_account_and_failure_rolls_back_check_in(): void
@@ -170,6 +175,13 @@ class TenancyManagementTest extends TestCase
         $this->postJson("/api/owner/occupancies/{$occupancy->id}/members/{$stay->id}/leave", ['moved_out_at' => '2026-01-03 10:00:00'])
             ->assertOk()->assertJsonPath('data.resident_count', 1)->assertJsonCount(2, 'data.members');
         $this->getJson("/api/owner/tenants/{$two->id}/stays")->assertOk()->assertJsonCount(1, 'data');
+        $groupStays = "/api/owner/occupancies?rental_group_id={$occupancy->rental_group_id}";
+        $this->getJson($groupStays)->assertOk()->assertJsonMissingPath('data.0.members');
+        $this->getJson($groupStays.'&include_members=1')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonCount(2, 'data.0.members')
+            ->assertJsonPath('data.0.members.1.tenant.full_name', $two->full_name)
+            ->assertJsonPath('data.0.members.1.moved_out_at', '2026-01-03 10:00:00');
     }
 
     public function test_the_last_member_must_use_checkout_instead_of_leaving_an_empty_open_occupancy(): void

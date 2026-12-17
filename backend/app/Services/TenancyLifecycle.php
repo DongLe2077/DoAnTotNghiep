@@ -20,6 +20,8 @@ use Illuminate\Validation\ValidationException;
 
 class TenancyLifecycle
 {
+    public const MAX_SIMULTANEOUS_STAYS = 2;
+
     public function checkIn(array $data): Occupancy
     {
         return $this->transaction(function () use ($data) {
@@ -32,7 +34,7 @@ class TenancyLifecycle
             $overlap = Occupancy::query()->where('rental_group_id', $group->id)
                 ->where(fn ($query) => $query->whereNull('ended_at')->orWhere('ended_at', '>', $at))->exists();
             abort_if($overlap, 409, 'Nhóm đã có đợt thuê đang mở hoặc trùng khoảng thời gian.');
-            $this->assertTenantsAvailable($ids, $at);
+            $this->assertTenantsAvailable($ids, $at, $room->id);
 
             $occupancy = Occupancy::create([
                 'room_id' => $room->id, 'rental_group_id' => $group->id,
@@ -68,7 +70,7 @@ class TenancyLifecycle
             $this->assertEventTime($locked, $at, 'moved_in_at');
             $ids = array_map('intval', $data['tenant_ids']);
             $this->lockTenants($ids);
-            $this->assertTenantsAvailable($ids, $at);
+            $this->assertTenantsAvailable($ids, $at, $locked->room_id);
             $count = $locked->tenantStays()->whereNull('moved_out_at')->count();
             $room = Room::findOrFail($locked->room_id);
             abort_unless($room->operational_status === 'available', 409, 'Phòng đang bảo trì, không thể nhận thêm thành viên.');
@@ -175,6 +177,7 @@ class TenancyLifecycle
             $representative = $locked->representativeAssignments()->whereNull('ended_at')->with('tenantStay')->first();
             $representativeId = $data['representative_tenant_id'] ?? $representative?->tenantStay?->tenant_id;
             $this->closePeriods($locked, $at);
+            $this->assertTenantsAvailable($members->pluck('tenant_id')->all(), $at, $destination->id);
             $next = Occupancy::create([
                 'rental_group_id' => $locked->rental_group_id, 'previous_occupancy_id' => $locked->id,
                 'room_id' => $destination->id, 'started_at' => $at, 'monthly_rent' => $locked->monthly_rent,
@@ -242,12 +245,30 @@ class TenancyLifecycle
         abort_if($overlap, 409, 'Phòng đã có đợt thuê đang mở hoặc trùng khoảng thời gian.');
     }
 
-    private function assertTenantsAvailable(array $ids, CarbonImmutable $at): void
+    private function assertTenantsAvailable(array $ids, CarbonImmutable $at, int $roomId): void
     {
-        $overlap = TenantStay::query()->whereIn('tenant_id', $ids)
+        $stays = TenantStay::query()->whereIn('tenant_id', $ids)
             ->where(fn ($query) => $query->whereNull('moved_out_at')->orWhere('moved_out_at', '>', $at))
-            ->orderBy('tenant_id')->lockForUpdate()->first();
-        abort_if($overlap !== null, 409, 'Một người đã có lịch sử cư trú trùng thời gian hoặc vẫn đang ở đợt thuê khác.');
+            ->orderBy('tenant_id')->lockForUpdate()->with('occupancy:id,room_id')->get()->groupBy('tenant_id');
+
+        foreach ($stays as $tenantStays) {
+            $events = [];
+            foreach ($tenantStays as $stay) {
+                abort_if($stay->occupancy->room_id === $roomId, 409, 'Người thuê đã có đợt thuê trùng thời gian tại phòng này.');
+                $start = max($at->toDateTimeString(), $stay->moved_in_at->toDateTimeString());
+                $events[$start] = ($events[$start] ?? 0) + 1;
+                if ($stay->moved_out_at !== null) {
+                    $end = $stay->moved_out_at->toDateTimeString();
+                    $events[$end] = ($events[$end] ?? 0) - 1;
+                }
+            }
+            ksort($events);
+            $active = 0;
+            foreach ($events as $change) {
+                $active += $change;
+                abort_if($active >= self::MAX_SIMULTANEOUS_STAYS, 409, 'Một người chỉ có thể thuê tối đa hai phòng cùng lúc trong khu trọ.');
+            }
+        }
     }
 
     private function assignRepresentative(Occupancy $occupancy, int $tenantId, CarbonImmutable $at, string $field = 'tenant_id'): void

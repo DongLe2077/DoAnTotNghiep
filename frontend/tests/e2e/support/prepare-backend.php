@@ -345,6 +345,7 @@ if ($demoMode) {
 }
 
 (require $backendPath.'/database/migrations/2026_10_23_000001_add_invoice_controls.php')->up();
+(require $backendPath.'/database/migrations/2026_11_27_000001_add_hometown_to_tenants.php')->up();
 (require $backendPath.'/database/migrations/2026_10_24_000001_create_announcements.php')->up();
 (require $backendPath.'/database/migrations/2026_10_25_000001_create_maintenance_request_histories.php')->up();
 (require $backendPath.'/database/migrations/2026_11_13_000001_create_scheduled_deletions.php')->up();

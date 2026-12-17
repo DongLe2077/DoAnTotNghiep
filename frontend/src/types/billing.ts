@@ -9,6 +9,15 @@ export interface InvoiceControlFields { original_amount?: string; adjustment_amo
 export interface InvoiceLine { id?: number; item_type: string; description: string; unit: string; quantity: string; unit_price: string; source_unit_price?: string | null; line_total: string; billing_method?: 'per_room' | 'metered' | null; charge_period_start: string | null; charge_period_end: string | null; meter_reading?: { previous_reading: string; current_reading: string; consumption: string; period_start: string; period_end: string } | null }
 export interface InvoiceGrant { id: number; representative_assignment_id: number; granted_at: string; revoked_at: string | null; grant_reason: string; is_active: boolean }
 export interface PayosReviewTransfer { id: number; amount: string | number; reference: string; paid_at: string; review_reason: string }
+export interface PayosTransferInstructions {
+  payload: string
+  bank_bin: string
+  account_number: string
+  account_name: string
+  description: string
+  amount: number
+  expires_at: string
+}
 export interface Invoice extends InvoiceControlFields {
   id: number; invoice_number: string; occupancy_id: number; billing_month: string; issued_at: string
   representative_assignment_id: number; room: { id: number; room_number: string }; group: { id: number; group_code: string }

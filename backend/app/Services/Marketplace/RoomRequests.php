@@ -35,6 +35,7 @@ class RoomRequests
         return $this->transaction($propertyId, function (stdClass $property) use ($user, $listingId, $propertyId, $data) {
             abort_if((int) $property->owner_user_id === $user->id, 409, 'Bạn đang quản lý phòng này.');
             $listing = $this->lockListing($propertyId, $listingId);
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $this->listings->availableUnderLock($listing, $data['people']);
             $key = $listingId.':'.$user->id.':'.$data['kind'];
             $existing = DB::table('room_requests')->where('open_key', $key)->first();
@@ -157,16 +158,17 @@ class RoomRequests
         ];
     }
 
-    public function userAction(User $user, int $id, string $action, ?string $preferredAt = null): array
+    public function userAction(User $user, int $id, string $action, ?string $preferredAt = null, ?string $expectedAppointmentAt = null): array
     {
         $propertyId = (int) DB::table('room_requests')->where('id', $id)->where('user_id', $user->id)->value('property_id');
         abort_unless($propertyId, 404);
 
-        return $this->transaction($propertyId, function () use ($user, $id, $action, $propertyId, $preferredAt) {
+        return $this->transaction($propertyId, function () use ($user, $id, $action, $propertyId, $preferredAt, $expectedAppointmentAt) {
             $row = $this->lockRequest($propertyId, $id);
             abort_unless((int) $row->user_id === $user->id, 404);
             if ($action === 'accept_time') {
                 abort_unless($row->kind === 'viewing' && $row->status === 'proposed', 409, 'Không có giờ mới để xác nhận.');
+                abort_unless($expectedAppointmentAt !== null && $row->appointment_at === $expectedAppointmentAt, 409, 'Giờ đề xuất đã thay đổi. Hãy tải lại trang và kiểm tra giờ mới.');
                 abort_unless($row->appointment_at > now()->toDateTimeString(), 409, 'Giờ đề xuất đã qua.');
                 $this->listings->availableUnderLock($this->lockListing($propertyId, (int) $row->listing_id), (int) $row->people);
                 $this->update($row, $user->id, 'confirmed');
@@ -219,6 +221,44 @@ class RoomRequests
         });
     }
 
+    public function companionOptions(int $propertyId, int $id, array $filters)
+    {
+        $row = DB::table('room_requests')->where('property_id', $propertyId)->where('id', $id)->first();
+        abort_unless($row && $row->kind === 'rent', 404);
+        abort_unless(in_array($row->status, self::RENTAL_INTAKE_STATUSES, true), 409, 'Yêu cầu thuê không còn đang xử lý.');
+
+        $query = $this->eligibleCompanions($row)->select('t.id', 't.full_name');
+        $search = trim($filters['q'] ?? '');
+        if ($search !== '') {
+            $query->where('t.full_name', 'like', '%'.$search.'%');
+        }
+
+        return $query->orderBy('t.full_name')->orderBy('t.id')->paginate($filters['per_page'] ?? 15);
+    }
+
+    private function eligibleCompanions(stdClass $row): Builder
+    {
+        return DB::table('tenants as t')
+            ->join('property_memberships as m', 'm.tenant_id', '=', 't.id')
+            ->join('users as u', 'u.id', '=', 'm.user_id')
+            ->where('t.property_id', $row->property_id)->where('m.property_id', $row->property_id)
+            ->where('m.status', 'approved')->whereNull('m.revoked_at')
+            ->where('u.is_active', true)->where('u.id', '<>', $row->user_id)
+            ->whereExists(fn (Builder $requests) => $requests->from('room_requests as same')
+                ->whereColumn('same.user_id', 'u.id')->where('same.listing_id', $row->listing_id)
+                ->where('same.kind', 'rent')->whereIn('same.status', self::RENTAL_INTAKE_STATUSES))
+            ->whereNotExists(fn (Builder $requests) => $requests->from('room_requests as other')
+                ->whereColumn('other.user_id', 'u.id')->where('other.listing_id', '<>', $row->listing_id)
+                ->where('other.kind', 'rent')->whereIn('other.status', self::RENTAL_INTAKE_STATUSES))
+            ->where(fn (Builder $stays) => $stays->from('tenant_stays as stay')->selectRaw('COUNT(*)')
+                ->whereColumn('stay.tenant_id', 't.id')->whereNull('stay.moved_out_at'), '<', TenancyLifecycle::MAX_SIMULTANEOUS_STAYS)
+            ->whereNotExists(fn (Builder $stays) => $stays->from('tenant_stays as stay')
+                ->join('occupancies as occupancy', 'occupancy.id', '=', 'stay.occupancy_id')
+                ->join('room_listings as listing', 'listing.room_id', '=', 'occupancy.room_id')
+                ->whereColumn('stay.tenant_id', 't.id')->whereNull('stay.moved_out_at')
+                ->where('listing.id', $row->listing_id));
+    }
+
     public function moveIn(User $owner, int $propertyId, int $id, array $data): array
     {
         return $this->transaction($propertyId, function () use ($owner, $propertyId, $id, $data) {
@@ -247,6 +287,14 @@ class RoomRequests
             $companions = array_map('intval', $data['companion_ids'] ?? []);
             abort_if(count($companions) + 1 !== (int) $row->people || in_array($tenant->id, $companions, true),
                 422, 'Chọn đúng số hồ sơ người đi cùng, không lặp hồ sơ người gửi yêu cầu.');
+            if ($companions !== []) {
+                $accounts = DB::table('property_memberships')->where('property_id', $propertyId)
+                    ->whereIn('tenant_id', $companions)->pluck('user_id');
+                User::query()->whereIn('id', $accounts)->orderBy('id')->lockForUpdate()->get();
+                $eligible = $this->eligibleCompanions($row)->whereIn('t.id', $companions)->lockForUpdate()->pluck('t.id');
+                abort_unless($eligible->count() === count($companions), 422,
+                    'Người đi cùng phải có yêu cầu thuê tại phòng này, không chờ phòng khác và còn đủ điều kiện thuê thêm phòng.');
+            }
             foreach ($companions as $tenantId) {
                 abort_if(ScheduledDeletion::query()->whereJsonContains('records->tenants', $tenantId)->exists(),
                     409, 'Có hồ sơ người thuê đang chờ xóa.');

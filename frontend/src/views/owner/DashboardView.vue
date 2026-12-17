@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vCountUp, useDataMotionReplay } from '@/lib/data-motion'
 import { useLiveRefresh } from '@/composables/useLiveRefresh'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -14,6 +15,7 @@ import { formatDateTime } from '@/lib/notifications'
 import { toApiError } from '@/lib/api'
 import type { Dashboard, InvoiceSummary } from '@/types/reporting'
 const { get } = useOwnerApi()
+const { setMotionScope, replayDataMotion } = useDataMotionReplay()
 const auth = useAuthStore()
 const propertyName = computed(() => auth.user?.properties?.find(property => property.id === auth.user?.property_id)?.name)
 const month = ref(localEventTime().slice(0, 7)), data = ref<Dashboard | null>(null), loading = ref(true), error = ref('')
@@ -36,9 +38,11 @@ async function load(requested = month.value, background = false) {
       invoiceMonth === requested ? null : get<{ data: InvoiceSummary }>('/receivables/summary', { billing_month: invoiceMonth }),
     ])
     if (alive && current === sequence) {
+      const replay = !background && data.value !== null
       data.value = result.data
       invoicePeriod.value = { month: invoiceMonth, summary: priorInvoices?.data ?? result.data.invoices }
       error.value = ''
+      if (replay) void replayDataMotion()
     }
   } catch (caught) {
     if (!alive || current !== sequence) return
@@ -54,7 +58,7 @@ void load()
 useLiveRefresh('property', () => !loading.value ? load(reportedMonth.value, true) : false)
 </script>
 <template>
-  <section class="management-page dashboard-page">
+  <section :ref="setMotionScope" data-chart-motion="on" class="management-page dashboard-page">
     <header class="management-header workflow-header dashboard-heading">
       <div>
         <h1>Tổng quan hoạt động<template v-if="propertyName"> · {{ propertyName }}</template></h1>
@@ -95,12 +99,12 @@ useLiveRefresh('property', () => !loading.value ? load(reportedMonth.value, true
       <details v-if="data.archived_report" class="workflow-disclosure">
         <summary>Tổng kết đã lưu lúc {{ formatDateTime(data.archived_report.captured_at) }}</summary>
         <dl class="record-facts">
-          <div><dt>Người ở tại mốc báo cáo</dt><dd>{{ data.archived_report.totals.occupancy.resident_at_end ?? 'Chưa đến kỳ' }}</dd></div>
-          <div><dt>Phòng trống tại mốc báo cáo</dt><dd>{{ data.archived_report.totals.occupancy.vacant_at_end ?? 'Chưa có lịch sử' }}</dd></div>
-          <div><dt>Phải thu theo hóa đơn</dt><dd>{{ formatMoney(data.archived_report.totals.invoices.total_amount) }}</dd></div>
-          <div><dt>Còn phải thu của kỳ</dt><dd>{{ formatMoney(data.archived_report.totals.invoices.outstanding_amount) }}</dd></div>
-          <div><dt>Thực thu</dt><dd>{{ formatMoney(data.archived_report.totals.cash.total_income) }}</dd></div>
-          <div><dt>Tổng chi</dt><dd>{{ formatMoney(data.archived_report.totals.cash.expense_total) }}</dd></div>
+          <div><dt>Người ở tại mốc báo cáo</dt><dd v-count-up="data.archived_report.totals.occupancy.resident_at_end ?? 'Chưa đến kỳ'">{{ data.archived_report.totals.occupancy.resident_at_end ?? 'Chưa đến kỳ' }}</dd></div>
+          <div><dt>Phòng trống tại mốc báo cáo</dt><dd v-count-up="data.archived_report.totals.occupancy.vacant_at_end ?? 'Chưa có lịch sử'">{{ data.archived_report.totals.occupancy.vacant_at_end ?? 'Chưa có lịch sử' }}</dd></div>
+          <div><dt>Phải thu theo hóa đơn</dt><dd v-count-up="formatMoney(data.archived_report.totals.invoices.total_amount)">{{ formatMoney(data.archived_report.totals.invoices.total_amount) }}</dd></div>
+          <div><dt>Còn phải thu của kỳ</dt><dd v-count-up="formatMoney(data.archived_report.totals.invoices.outstanding_amount)">{{ formatMoney(data.archived_report.totals.invoices.outstanding_amount) }}</dd></div>
+          <div><dt>Thực thu</dt><dd v-count-up="formatMoney(data.archived_report.totals.cash.total_income)">{{ formatMoney(data.archived_report.totals.cash.total_income) }}</dd></div>
+          <div><dt>Tổng chi</dt><dd v-count-up="formatMoney(data.archived_report.totals.cash.expense_total)">{{ formatMoney(data.archived_report.totals.cash.expense_total) }}</dd></div>
         </dl>
       </details>
 
@@ -110,46 +114,46 @@ useLiveRefresh('property', () => !loading.value ? load(reportedMonth.value, true
           <section>
             <h3>Hóa đơn kỳ {{ invoicePeriod.month }}</h3>
             <dl class="record-facts">
-              <div><dt>Tổng tiền hợp lệ</dt><dd>{{ formatMoney(invoicePeriod.summary.total_amount) }}</dd></div>
-              <div><dt>Đã thu đến hiện tại</dt><dd>{{ formatMoney(invoicePeriod.summary.paid_amount) }}</dd></div>
-              <div><dt>Còn cần thu của kỳ này</dt><dd>{{ formatMoney(invoicePeriod.summary.outstanding_amount) }}</dd></div>
+              <div><dt>Tổng tiền hợp lệ</dt><dd v-count-up="formatMoney(invoicePeriod.summary.total_amount)">{{ formatMoney(invoicePeriod.summary.total_amount) }}</dd></div>
+              <div><dt>Đã thu đến hiện tại</dt><dd v-count-up="formatMoney(invoicePeriod.summary.paid_amount)">{{ formatMoney(invoicePeriod.summary.paid_amount) }}</dd></div>
+              <div><dt>Còn cần thu của kỳ này</dt><dd v-count-up="formatMoney(invoicePeriod.summary.outstanding_amount)">{{ formatMoney(invoicePeriod.summary.outstanding_amount) }}</dd></div>
             </dl>
             <RouterLink class="workflow-card-link" :to="{ path: '/owner/invoices', query: { billing_month: invoicePeriod.month } }">Xem hóa đơn kỳ này →</RouterLink>
           </section>
           <section>
             <h3>Thu chi tháng {{ data.month }}</h3>
             <dl class="record-facts">
-              <div><dt>Thu hóa đơn</dt><dd>{{ formatMoney(data.cash_flow.invoice_payment_total) }}</dd></div>
-              <div><dt>Thu khác</dt><dd>{{ formatMoney(data.cash_flow.other_income_total) }}</dd></div>
-              <div><dt>Tổng chi</dt><dd>{{ formatMoney(data.cash_flow.expense_total) }}</dd></div>
-              <div><dt>Chênh lệch thu chi</dt><dd>{{ formatMoney(data.cash_flow.net_cash_flow) }}</dd></div>
+              <div><dt>Thu hóa đơn</dt><dd v-count-up="formatMoney(data.cash_flow.invoice_payment_total)">{{ formatMoney(data.cash_flow.invoice_payment_total) }}</dd></div>
+              <div><dt>Thu khác</dt><dd v-count-up="formatMoney(data.cash_flow.other_income_total)">{{ formatMoney(data.cash_flow.other_income_total) }}</dd></div>
+              <div><dt>Tổng chi</dt><dd v-count-up="formatMoney(data.cash_flow.expense_total)">{{ formatMoney(data.cash_flow.expense_total) }}</dd></div>
+              <div><dt>Chênh lệch thu chi</dt><dd v-count-up="formatMoney(data.cash_flow.net_cash_flow)">{{ formatMoney(data.cash_flow.net_cash_flow) }}</dd></div>
             </dl>
             <p class="help-text">Theo ngày thực nhận hoặc chi tiền.</p>
           </section>
           <section>
             <h3>Công nợ mọi kỳ</h3>
             <dl class="record-facts">
-              <div><dt>Còn phải thu</dt><dd>{{ formatMoney(data.receivables.outstanding_amount) }}</dd></div>
-              <div><dt>Hóa đơn còn nợ</dt><dd>{{ data.receivables.open_invoice_count }}</dd></div>
-              <div><dt>Hóa đơn quá hạn</dt><dd>{{ data.receivables.overdue_count ?? 0 }}</dd></div>
-              <div><dt>Phòng · Nhóm còn nợ</dt><dd>{{ data.receivables.outstanding_room_count }} · {{ data.receivables.outstanding_group_count }}</dd></div>
+              <div><dt>Còn phải thu</dt><dd v-count-up="formatMoney(data.receivables.outstanding_amount)">{{ formatMoney(data.receivables.outstanding_amount) }}</dd></div>
+              <div><dt>Hóa đơn còn nợ</dt><dd v-count-up="data.receivables.open_invoice_count">{{ data.receivables.open_invoice_count }}</dd></div>
+              <div><dt>Hóa đơn quá hạn</dt><dd v-count-up="data.receivables.overdue_count ?? 0">{{ data.receivables.overdue_count ?? 0 }}</dd></div>
+              <div><dt>Phòng · Nhóm còn nợ</dt><dd v-count-up="`${data.receivables.outstanding_room_count} · ${data.receivables.outstanding_group_count}`">{{ data.receivables.outstanding_room_count }} · {{ data.receivables.outstanding_group_count }}</dd></div>
             </dl>
             <RouterLink class="workflow-card-link" to="/owner/receivables">Xem công nợ mọi kỳ →</RouterLink>
           </section>
           <section>
             <h3>Người thuê và phòng</h3>
             <dl class="record-facts">
-              <div><dt>Người đang cư trú</dt><dd>{{ data.tenants.residing_count }} / {{ data.tenants.total_count }} hồ sơ</dd></div>
-              <div><dt>Đợt thuê đang mở</dt><dd>{{ data.rooms.active_occupancy_count }}</dd></div>
-              <div><dt>Phòng sẵn sàng nhận khách</dt><dd>{{ data.rooms.available_for_check_in_count }}</dd></div>
+              <div><dt>Người đang cư trú</dt><dd v-count-up="`${data.tenants.residing_count} / ${data.tenants.total_count} hồ sơ`">{{ data.tenants.residing_count }} / {{ data.tenants.total_count }} hồ sơ</dd></div>
+              <div><dt>Đợt thuê đang mở</dt><dd v-count-up="data.rooms.active_occupancy_count">{{ data.rooms.active_occupancy_count }}</dd></div>
+              <div><dt>Phòng sẵn sàng nhận khách</dt><dd v-count-up="data.rooms.available_for_check_in_count">{{ data.rooms.available_for_check_in_count }}</dd></div>
             </dl>
             <p class="help-text">Cập nhật {{ formatDateTime(data.as_of) }}</p>
           </section>
           <section>
             <h3>Yêu cầu sửa chữa</h3>
             <dl class="record-facts">
-              <div><dt>Mới gửi</dt><dd>{{ data.maintenance.submitted_count }}</dd></div>
-              <div><dt>Đang xử lý</dt><dd>{{ data.maintenance.in_progress_count }}</dd></div>
+              <div><dt>Mới gửi</dt><dd v-count-up="data.maintenance.submitted_count">{{ data.maintenance.submitted_count }}</dd></div>
+              <div><dt>Đang xử lý</dt><dd v-count-up="data.maintenance.in_progress_count">{{ data.maintenance.in_progress_count }}</dd></div>
             </dl>
             <RouterLink class="workflow-card-link" to="/owner/maintenance">Xem yêu cầu sửa chữa →</RouterLink>
           </section>
@@ -160,12 +164,12 @@ useLiveRefresh('property', () => !loading.value ? load(reportedMonth.value, true
         <div class="workflow-disclosure-body">
           <p>Số liệu tính đến {{ data.occupancy_period.period_closed ? 'hết tháng đã chọn' : 'thời điểm cập nhật' }}.</p>
           <dl class="record-facts">
-            <div><dt>Lượt vào ở</dt><dd>{{ data.occupancy_period.arrivals }}</dd></div>
-            <div><dt>Lượt rời khu</dt><dd>{{ data.occupancy_period.departures }}</dd></div>
-            <div><dt>Lượt chuyển phòng</dt><dd>{{ data.occupancy_period.transfers }}</dd></div>
-            <div><dt>Phòng có người ở trong kỳ</dt><dd>{{ data.occupancy_period.rooms_used }}</dd></div>
-            <div><dt>Người đang ở tại mốc báo cáo</dt><dd>{{ data.occupancy_period.resident_at_end ?? 'Chưa đến kỳ' }}</dd></div>
-            <div><dt>Phòng trống tại mốc báo cáo</dt><dd>{{ data.occupancy_period.vacant_at_end ?? 'Chưa có lịch sử trạng thái phòng' }}</dd></div>
+            <div><dt>Lượt vào ở</dt><dd v-count-up="data.occupancy_period.arrivals">{{ data.occupancy_period.arrivals }}</dd></div>
+            <div><dt>Lượt rời khu</dt><dd v-count-up="data.occupancy_period.departures">{{ data.occupancy_period.departures }}</dd></div>
+            <div><dt>Lượt chuyển phòng</dt><dd v-count-up="data.occupancy_period.transfers">{{ data.occupancy_period.transfers }}</dd></div>
+            <div><dt>Phòng có người ở trong kỳ</dt><dd v-count-up="data.occupancy_period.rooms_used">{{ data.occupancy_period.rooms_used }}</dd></div>
+            <div><dt>Người đang ở tại mốc báo cáo</dt><dd v-count-up="data.occupancy_period.resident_at_end ?? 'Chưa đến kỳ'">{{ data.occupancy_period.resident_at_end ?? 'Chưa đến kỳ' }}</dd></div>
+            <div><dt>Phòng trống tại mốc báo cáo</dt><dd v-count-up="data.occupancy_period.vacant_at_end ?? 'Chưa có lịch sử trạng thái phòng'">{{ data.occupancy_period.vacant_at_end ?? 'Chưa có lịch sử trạng thái phòng' }}</dd></div>
           </dl>
         </div>
       </details>
